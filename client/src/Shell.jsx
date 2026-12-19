@@ -34,6 +34,11 @@ export default function Shell({ teacher, active, onNav, onLogout, title, childre
           ))}
         </nav>
         <div className="shell__foot">
+          {teacher.role === 'super_admin' && (
+            <button className="shell__link" onClick={() => navigate('/admin')}>
+              <span className="shell__ico" aria-hidden="true">🛡️</span> لوحة المشرف
+            </button>
+          )}
           <span className="shell__user">{teacher.name}</span>
           <button className="shell__link" onClick={onLogout}><span className="shell__ico" aria-hidden="true">↩</span> خروج</button>
         </div>

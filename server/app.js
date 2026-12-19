@@ -81,6 +81,28 @@ app.get('/api/me', requireAuth, wrap(async (req, res) => {
   res.json({ teacher: shapeTeacher(teacher) });
 }));
 
+/* ---------------- super admin ---------------- */
+
+async function requireSuperAdmin(req, res, next) {
+  try {
+    const t = await store.findTeacherById(req.teacherId);
+    if (!t || t.role !== 'super_admin') {
+      return res.status(403).json({ error: 'الصفحة دي للمشرف العام بس', code: 'FORBIDDEN' });
+    }
+    next();
+  } catch (e) { next(e); }
+}
+
+app.get('/api/admin/overview', requireAuth, requireSuperAdmin, wrap(async (req, res) => {
+  res.json(await store.adminOverview());
+}));
+
+app.get('/api/admin/teachers/:id', requireAuth, requireSuperAdmin, wrap(async (req, res) => {
+  const data = await store.adminTeacher(req.params.id);
+  if (!data) return res.status(404).json({ error: 'المدرس مش موجود' });
+  res.json(data);
+}));
+
 /* ---------------- tenant / branding ---------------- */
 
 const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{1,28})[a-z0-9]$/;
@@ -178,6 +200,8 @@ function shapeTeacher(t) {
     tagline: t.tagline || '',
     brandColor: t.brand_color || '#0f766e',
     logoEmoji: t.logo_emoji || '📘',
+    role: t.role || 'teacher',
+    createdAt: t.created_at || null,
     coverUrl: t.cover_url || '',
     coverSettings: t.cover_settings || { height: 220, position: 'center' }
   };

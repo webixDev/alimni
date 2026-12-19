@@ -80,7 +80,7 @@ export async function findTeacherByEmail(email) {
 
 export async function findTeacherById(id) {
   const { rows } = await q(
-    'SELECT id, name, email, slug, platform_name, tagline, brand_color, logo_emoji FROM teachers WHERE id = $1',
+    'SELECT id, name, email, slug, platform_name, tagline, brand_color, logo_emoji, role, created_at FROM teachers WHERE id = $1',
     [id]
   );
   return rows[0] || null;
@@ -611,4 +611,52 @@ export async function overview(teacherId) {
     [teacherId]
   );
   return rows[0];
+}
+
+/* ---------------- super admin ---------------- */
+
+export async function adminOverview() {
+  const { rows } = await q(
+    `SELECT t.id, t.name, t.email, t.platform_name, t.slug, t.created_at, t.role,
+       (SELECT count(*)::int FROM courses c WHERE c.teacher_id=t.id) AS courses,
+       (SELECT count(*)::int FROM exams e WHERE e.teacher_id=t.id) AS exams,
+       (SELECT count(DISTINCT lower(s.student_name))::int FROM submissions s WHERE s.teacher_id=t.id) AS students,
+       (SELECT count(*)::int FROM submissions s WHERE s.teacher_id=t.id) AS submissions,
+       (SELECT count(*)::int FROM services sv WHERE sv.teacher_id=t.id AND sv.enabled) AS services_on
+     FROM teachers t
+     ORDER BY t.created_at DESC`
+  );
+  const sum = await q(
+    `SELECT
+       (SELECT count(*)::int FROM teachers) AS total,
+       (SELECT count(*)::int FROM teachers WHERE slug IS NOT NULL) AS platforms,
+       (SELECT count(*)::int FROM teachers
+          WHERE created_at >= (date_trunc('day', now() AT TIME ZONE 'Africa/Cairo') AT TIME ZONE 'Africa/Cairo')) AS today`
+  );
+  return { summary: sum.rows[0], teachers: rows };
+}
+
+export async function adminTeacher(id) {
+  const { rows } = await q(
+    `SELECT id, name, email, slug, platform_name, tagline, brand_color, logo_emoji, role, created_at
+       FROM teachers WHERE id=$1`, [id]
+  );
+  const teacher = rows[0];
+  if (!teacher) return null;
+  const services = await q('SELECT key, title, enabled FROM services WHERE teacher_id=$1 ORDER BY position', [id]);
+  const counts = (await q(
+    `SELECT
+       (SELECT count(*)::int FROM courses WHERE teacher_id=$1) AS courses,
+       (SELECT count(*)::int FROM lessons l JOIN courses c ON c.id=l.course_id WHERE c.teacher_id=$1) AS lessons,
+       (SELECT count(*)::int FROM exams WHERE teacher_id=$1) AS exams,
+       (SELECT count(*)::int FROM submissions WHERE teacher_id=$1) AS submissions,
+       (SELECT count(DISTINCT lower(student_name))::int FROM submissions WHERE teacher_id=$1) AS students,
+       (SELECT count(*)::int FROM live_sessions WHERE teacher_id=$1) AS sessions,
+       (SELECT count(*)::int FROM handouts WHERE teacher_id=$1) AS handouts`,
+    [id]
+  )).rows[0];
+  const recent = (await q(
+    `SELECT student_name, submitted_at FROM submissions WHERE teacher_id=$1 ORDER BY submitted_at DESC LIMIT 5`, [id]
+  )).rows;
+  return { teacher, services: services.rows, counts, recent };
 }

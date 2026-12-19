@@ -308,6 +308,28 @@ async function main() {
   const listB = await json(await fetch(`${BASE}/api/exams`, { headers: authB }));
   check('teacher B sees no exams', (listB.exams || []).length === 0, `count=${(listB.exams || []).length}`);
 
+  // ---- super admin ----
+  const noAdmin = await fetch(`${BASE}/api/admin/overview`, { headers: authA });
+  check('admin overview blocked for normal teacher', noAdmin.status === 403, 'status=' + noAdmin.status);
+  const noAdminDetail = await fetch(`${BASE}/api/admin/teachers/${A.teacher.id}`, { headers: authA });
+  check('admin teacher detail blocked for normal teacher', noAdminDetail.status === 403, 'status=' + noAdminDetail.status);
+
+  const { default: pgAdmin } = await import('pg');
+  const adm = new pgAdmin.Client({ connectionString: uri, ssl: uri.includes('localhost') ? false : { rejectUnauthorized: false } });
+  await adm.connect();
+  await adm.query("UPDATE teachers SET role='super_admin' WHERE email='teacher.a@example.com'");
+  await adm.end();
+
+  const ovA = await json(await fetch(`${BASE}/api/admin/overview`, { headers: authA }));
+  check('admin overview lists every teacher', (ovA.teachers || []).length >= 2, 'n=' + (ovA.teachers || []).length);
+  check('admin summary has totals', !!(ovA.summary && ovA.summary.total >= 2 && typeof ovA.summary.platforms === 'number' && typeof ovA.summary.today === 'number'), JSON.stringify(ovA.summary));
+  check('admin rows carry counts and signup date', (ovA.teachers || []).every((t) => t.created_at && typeof t.exams === 'number' && typeof t.students === 'number'));
+
+  const detailA = await json(await fetch(`${BASE}/api/admin/teachers/${A.teacher.id}`, { headers: authA }));
+  check('admin teacher detail returns platform and services', !!(detailA.teacher && detailA.counts && Array.isArray(detailA.services)), detailA.error || '');
+  const stillBlocked = await fetch(`${BASE}/api/admin/overview`, { headers: authB });
+  check('other teachers stay blocked', stillBlocked.status === 403, 'status=' + stillBlocked.status);
+
   const distDir = path.join(process.cwd(), 'dist', 'assets');
   const bundle = fs.readdirSync(distDir).filter((f) => f.endsWith('.js')).map((f) => fs.readFileSync(path.join(distDir, f), 'utf8')).join('\n');
   const secretLeak = (KEY && bundle.includes(KEY.slice(0, 12))) || /mongodb\+srv|GEMINI_API_KEY|AUTH_SECRET/.test(bundle);

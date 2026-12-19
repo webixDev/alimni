@@ -189,3 +189,7 @@ CREATE INDEX IF NOT EXISTS handouts_teacher_idx ON handouts (teacher_id, created
 INSERT INTO service_catalog (key, title, icon, descr, price_monthly, included, ready, sort) VALUES
   ('handout_generator','مولّد الملازم','📄','ملزمة مرتبة من دروس كورس، بخريطة ذهنية لكل درس، جاهزة للطبع',79,false,true,6)
 ON CONFLICT (key) DO NOTHING;
+
+-- super admin
+ALTER TABLE teachers ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'teacher';
+CREATE INDEX IF NOT EXISTS teachers_role_idx ON teachers (role);

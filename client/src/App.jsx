@@ -2,6 +2,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { api, getToken, setToken } from './api.js';
 import Auth from './views/Auth.jsx';
 import Dashboard from './views/Dashboard.jsx';
+import Admin from './views/Admin.jsx';
 import ExamDetail from './views/ExamDetail.jsx';
 import StudentExam from './views/StudentExam.jsx';
 import Onboarding from './views/Onboarding.jsx';
@@ -120,6 +121,14 @@ export default function App() {
         teacher={teacher}
         onDone={(updated) => setTeacher(updated)}
       />
+    );
+  }
+
+  if (path === '/admin') {
+    return (
+      <Shell teacher={teacher} active="admin" onNav={(k) => { setDashTab(k); navigate('/dashboard'); }} onLogout={onLogout} title="لوحة المشرف">
+        <Admin />
+      </Shell>
     );
   }
 
