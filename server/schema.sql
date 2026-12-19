@@ -192,4 +192,3 @@ ON CONFLICT (key) DO NOTHING;
 
 -- super admin
 ALTER TABLE teachers ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'teacher';
-CREATE INDEX IF NOT EXISTS teachers_role_idx ON teachers (role);

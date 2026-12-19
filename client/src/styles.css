@@ -579,8 +579,9 @@ h1, h2, h3, h4, .hero__title, .admin__title, .admin__h2, .kpi__value, .site__hea
 .btn { border-radius: 2px; box-shadow: none; }
 .btn--primary { background: var(--a-brand-solid); border: 1px solid var(--a-brand-solid); color: #fff; font-weight: 600; }
 .btn--primary:hover { background: var(--a-brand-700, var(--a-brand-solid)); }
-.btn--ghost, .btn--small, .btn--outline { border: 1px solid var(--ed-rule-strong); background: transparent; color: var(--ed-ink); border-radius: 2px; }
-.btn--ghost:hover, .btn--small:hover { background: var(--ed-ink); color: var(--ed-paper); }
+.btn--ghost, .btn--small:not(.btn--primary), .btn--outline { border: 1px solid var(--ed-rule-strong); background: transparent; color: var(--ed-ink); border-radius: 2px; }
+.btn--ghost:hover, .btn--small:not(.btn--primary):hover { background: var(--ed-ink); color: var(--ed-paper); }
+.btn--primary.btn--sm, .btn--small.btn--primary { background: var(--a-brand-solid); color: #fff; border: 1px solid var(--a-brand-solid); padding: 8px 14px; font-size: 13px; }
 
 /* ---------- الهيرو ---------- */
 .hero {

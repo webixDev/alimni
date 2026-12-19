@@ -21,7 +21,16 @@ export async function getPool() {
     max: 5
   });
   const sql = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8');
-  await pool.query(sql);
+  // Cold starts can apply the schema from several lambdas at once; a lock keeps
+  // the DDL from deadlocking against itself.
+  const lock = await pool.connect();
+  try {
+    await lock.query('SELECT pg_advisory_lock(918273645)');
+    await lock.query(sql);
+  } finally {
+    await lock.query('SELECT pg_advisory_unlock(918273645)').catch(() => {});
+    lock.release();
+  }
   return pool;
 }
 
