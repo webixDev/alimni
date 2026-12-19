@@ -699,3 +699,19 @@ h1, h2, h3, h4, .hero__title, .admin__title, .admin__h2, .kpi__value, .site__hea
 
 /* ---------- بوابة الطالب ---------- */
 .exam-shell, .student-card { border-radius: 2px; }
+
+/* ---------- بوابة الطالب بالاتجاه التحريري ---------- */
+.student { background: var(--ed-paper); }
+.student__card {
+  background: var(--ed-paper); border: 1px solid var(--ed-rule-strong); border-radius: 2px;
+  box-shadow: none; padding: 40px 34px 34px;
+}
+.student__card h2, .student__card h1 { font-family: var(--a-font-display); font-size: 34px; line-height: 1.2; margin: 0 0 6px; }
+.student__card .field input, .student__card .input { border-radius: 2px; border: 1px solid var(--ed-rule); background: var(--ed-paper-2); min-height: 48px; }
+.student__card .field input:focus { border-color: var(--ed-rule-strong); box-shadow: none; }
+.student__card .btn--primary { min-height: 52px; border-radius: 2px; font-size: 15px; font-weight: 600; }
+.student__card .exam__note { background: var(--ed-paper-2); border: 1px solid var(--ed-rule); border-radius: 2px; color: var(--ed-ink-2); }
+.exam .student__bar { border-bottom: 1px solid var(--ed-rule-strong); background: var(--ed-paper); }
+.student__q { border: 1px solid var(--ed-rule); border-radius: 2px; background: var(--ed-paper); }
+.qview__head .badge { background: var(--ed-ink); color: var(--ed-paper); border-radius: 2px; font-family: var(--a-font-display); font-size: 15px; }
+.exam .student__list { counter-reset: edq; }
