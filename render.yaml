@@ -1,0 +1,28 @@
+databases:
+  - name: alimni-db
+    plan: free
+    databaseName: alimni
+    user: alimni
+
+services:
+  - type: web
+    name: alimni
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: alimni-db
+          property: connectionString
+      - key: PGSSL
+        value: disable
+      - key: AUTH_SECRET
+        generateValue: true
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite

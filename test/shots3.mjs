@@ -1,0 +1,25 @@
+import { chromium } from 'playwright-core';
+import { spawn } from 'node:child_process';
+const server = spawn('node', ['test/demo-server.mjs'], { stdio: 'ignore', env: process.env });
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const BASE = 'http://127.0.0.1:3000';
+for (let i = 0; i < 60; i++) { try { const r = await fetch(BASE + '/health'); if (r.ok) break; } catch {} await wait(400); }
+await wait(1200);
+const browser = await chromium.launch({ timeout: 20000 });
+const page = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+await page.goto(BASE + '/', { waitUntil: 'domcontentloaded' });
+await wait(700);
+await page.fill('input[type=email]', 'demo@alimni.webix');
+await page.fill('input[type=password]', 'Webix1234');
+await page.click('button.btn--primary');
+await page.waitForSelector('.exam-card', { timeout: 12000 });
+await page.click('.exam-card button:has-text("افتح")');
+await page.waitForSelector('.share', { timeout: 12000 });
+await page.click('button.tab:has-text("التسليمات")');
+await wait(1000);
+await page.screenshot({ path: '/downloads/shots/20-mobile-submissions.png', fullPage: false });
+await page.click('button.tab:has-text("التقرير")');
+await wait(1600);
+await page.screenshot({ path: '/downloads/shots/21-mobile-report.png', fullPage: false });
+console.log('ok');
+await browser.close(); server.kill(); process.exit(0);
