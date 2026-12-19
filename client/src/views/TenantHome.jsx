@@ -53,16 +53,19 @@ export default function TenantHome({ slug }) {
 
   return (
     <div className="site">
-      <header
-        className="hero"
-        style={site.coverUrl ? {
-          backgroundImage: `linear-gradient(rgba(9,40,30,.72), rgba(9,40,30,.78)), url(${site.coverUrl})`,
-          backgroundSize: 'cover',
-          backgroundPosition: (site.coverSettings && site.coverSettings.position) || 'center'
-        } : { background: site.brandColor }}
-      >
+      <header className="hero">
+        {site.coverUrl && (
+          <div
+            className="hero__cover"
+            aria-hidden="true"
+            style={{
+              backgroundImage: `url(${site.coverUrl})`,
+              backgroundPosition: (site.coverSettings && site.coverSettings.position) || 'center'
+            }}
+          />
+        )}
         <div className="hero__inner">
-          <span className="hero__logo">{site.logoEmoji}</span>
+          <span className="hero__kicker">منصة تعليمية · {site.logoEmoji}</span>
           <h1 className="hero__title">{site.platformName}</h1>
           {site.tagline && <p className="hero__tag">{site.tagline}</p>}
           <p className="hero__proof">
