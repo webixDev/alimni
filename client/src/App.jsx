@@ -4,6 +4,11 @@ import Auth from './views/Auth.jsx';
 import Dashboard from './views/Dashboard.jsx';
 import ExamDetail from './views/ExamDetail.jsx';
 import StudentExam from './views/StudentExam.jsx';
+import Onboarding from './views/Onboarding.jsx';
+import TenantHome from './views/TenantHome.jsx';
+import PublicCourse from './views/PublicCourse.jsx';
+import { tenantFromLocation } from './tenant.js';
+import Shell from './Shell.jsx';
 
 export function navigate(path) {
   window.history.pushState({}, '', path);
@@ -52,6 +57,7 @@ export default function App() {
   const path = useRoute();
   const [teacher, setTeacher] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [dashTab, setDashTab] = useState('exams');
 
   const loadMe = useCallback(async () => {
     if (!getToken()) {
@@ -89,6 +95,14 @@ export default function App() {
   const studentMatch = path.match(/^\/exam\/([^/]+)\/?$/);
   if (studentMatch) return <StudentExam token={studentMatch[1]} />;
 
+  // A course page inside a teacher's platform: /p/<slug>/course/<id>
+  const courseMatch = path.match(/^\/p\/([a-z0-9-]+)\/course\/([^/]+)\/?$/i);
+  if (courseMatch) return <PublicCourse slug={courseMatch[1].toLowerCase()} id={courseMatch[2]} />;
+
+  // A teacher's own platform lives on its subdomain (or /p/<slug> before the domain exists)
+  const tenant = tenantFromLocation();
+  if (tenant) return <TenantHome slug={tenant} />;
+
   if (loading) {
     return (
       <div className="center-screen">
@@ -100,23 +114,27 @@ export default function App() {
 
   if (!teacher) return <Auth onAuthed={onAuthed} />;
 
+  if (!teacher.slug) {
+    return (
+      <Onboarding
+        teacher={teacher}
+        onDone={(updated) => setTeacher(updated)}
+      />
+    );
+  }
+
   const detailMatch = path.match(/^\/dashboard\/exam\/([a-f0-9]{24})\/?$/i);
   if (detailMatch) {
     return (
-      <>
-        <Header teacher={teacher} onLogout={onLogout} />
+      <Shell teacher={teacher} active="exams" onNav={(k) => { setDashTab(k); navigate('/dashboard'); }} onLogout={onLogout} title="تفاصيل الامتحان">
         <ExamDetail id={detailMatch[1]} teacher={teacher} />
-      </>
+      </Shell>
     );
   }
 
   return (
-    <>
-      <Header teacher={teacher} onLogout={onLogout} />
-      <Dashboard teacher={teacher} />
-      <footer className="footer">
-        علمني — منتج من <strong>Webix</strong> · منصة المدرسين المصرية
-      </footer>
-    </>
+    <Shell teacher={teacher} active={dashTab} onNav={setDashTab} onLogout={onLogout} title={teacher.platformName || 'علمني'}>
+      <Dashboard teacher={teacher} tab={dashTab} />
+    </Shell>
   );
 }

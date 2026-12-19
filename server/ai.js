@@ -105,13 +105,15 @@ export function normalizeQuestion(q, index = 0) {
   const type = ['mcq', 'short', 'essay'].includes(q.type) ? q.type : 'short';
   const options = type === 'mcq' ? (q.options || []).map(String).slice(0, 4) : [];
   const points = Math.min(10, Math.max(1, Number(q.points) || (type === 'mcq' ? 1 : 3)));
+  const correctIndex = q.correctIndex ?? q.correct_index ?? 0;
+  const modelAnswer = q.modelAnswer ?? q.model_answer ?? '';
   return {
     id: q.id || `q${index + 1}_${Math.random().toString(36).slice(2, 7)}`,
     type,
     text: String(q.text || '').trim(),
     options,
-    correctIndex: type === 'mcq' ? Math.min(Math.max(0, Number(q.correct_index) || 0), Math.max(0, options.length - 1)) : null,
-    modelAnswer: String(q.model_answer || '').trim(),
+    correctIndex: type === 'mcq' ? Math.min(Math.max(0, Number(correctIndex) || 0), Math.max(0, options.length - 1)) : null,
+    modelAnswer: String(modelAnswer).trim(),
     points,
     difficulty: ['easy', 'medium', 'hard'].includes(q.difficulty) ? q.difficulty : 'medium'
   };
@@ -138,5 +140,79 @@ export async function gradeAnswer({ question, answer, maxPoints }) {
     score: Math.round(score * 2) / 2,
     feedback: String(parsed.feedback || '').trim(),
     verdict: ['correct', 'partial', 'wrong'].includes(parsed.verdict) ? parsed.verdict : 'partial'
+  };
+}
+
+/* ---------------- handout (ملزمة) generator ---------------- */
+
+const HANDOUT_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    title: { type: 'STRING' },
+    subtitle: { type: 'STRING' },
+    lessons: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          title: { type: 'STRING' },
+          points: { type: 'ARRAY', items: { type: 'STRING' } },
+          mindMap: {
+            type: 'OBJECT',
+            properties: {
+              center: { type: 'STRING' },
+              branches: {
+                type: 'ARRAY',
+                items: {
+                  type: 'OBJECT',
+                  properties: {
+                    label: { type: 'STRING' },
+                    children: { type: 'ARRAY', items: { type: 'STRING' } }
+                  },
+                  required: ['label']
+                }
+              }
+            },
+            required: ['center', 'branches']
+          }
+        },
+        required: ['title', 'points', 'mindMap']
+      }
+    }
+  },
+  required: ['title', 'lessons']
+};
+
+export async function generateHandout({ courseTitle, subject, lessons }) {
+  const outline = lessons
+    .map((l, i) => `${i + 1}. ${l.title}\n${String(l.body || '').slice(0, 900)}`)
+    .join('\n\n');
+  const text = await callGemini({
+    parts: [{
+      text: `أنت مدرس خبير. اعمل ملزمة مراجعة عربية (مصر) لكورس "${courseTitle}"${subject ? ` — مادة ${subject}` : ''}.
+الدروس بالترتيب:
+${outline}
+
+المطلوب لكل درس: ٣–٦ نقاط أساسية مختصرة (سطر واحد كل نقطة)، وخريطة ذهنية بعنوان مركزي و٣–٥ فروع، كل فرع له ١–٣ عناصر فرعية.
+العنوان الكلي للملزمة والعنوان الفرعي (سطر واحد). اكتب بالعربي الفصيح المبسط، بدون حشو.`
+    }],
+    schema: HANDOUT_SCHEMA,
+    temperature: 0.35
+  });
+  const parsed = JSON.parse(text);
+  return {
+    title: String(parsed.title || courseTitle || 'ملزمة').slice(0, 140),
+    subtitle: String(parsed.subtitle || '').slice(0, 200),
+    lessons: (parsed.lessons || []).slice(0, 40).map((l) => ({
+      title: String(l.title || '').slice(0, 160),
+      points: (l.points || []).slice(0, 8).map((p) => String(p).slice(0, 300)),
+      mindMap: {
+        center: String(l.mindMap?.center || l.title || '').slice(0, 80),
+        branches: (l.mindMap?.branches || []).slice(0, 6).map((b) => ({
+          label: String(b.label || '').slice(0, 80),
+          children: (b.children || []).slice(0, 4).map((c) => String(c).slice(0, 80))
+        }))
+      }
+    }))
   };
 }

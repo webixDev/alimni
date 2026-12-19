@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as store from './store.js';
 import { hashPassword, verifyPassword, signToken, requireAuth, newToken } from './auth.js';
-import { generateQuestions, gradeAnswer, normalizeQuestion, AiKeyMissing } from './ai.js';
+import { generateQuestions, gradeAnswer, normalizeQuestion, generateHandout, AiKeyMissing } from './ai.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -13,7 +13,28 @@ const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 4 *
 app.use(express.json({ limit: '2mb' }));
 app.set('trust proxy', 1);
 
+const BASE_DOMAIN = (process.env.BASE_DOMAIN || '').toLowerCase().trim();
+
+// Resolve which teacher's platform a request belongs to, from the Host header.
+// Works on a real subdomain (ahmed.alimni.webix-tech.com) and, before the domain
+// exists, on /p/<slug> or ?tenant=<slug>.
+function tenantSlugFromRequest(req) {
+  const host = String(req.hostname || '').toLowerCase();
+  if (BASE_DOMAIN && host.endsWith('.' + BASE_DOMAIN)) {
+    const sub = host.slice(0, -(BASE_DOMAIN.length + 1));
+    if (sub && !sub.includes('.')) return sub;
+  }
+  const fromQuery = req.query && (req.query.tenant || req.query.slug);
+  if (fromQuery) return String(fromQuery).toLowerCase();
+  const m = String(req.path || '').match(/^\/p\/([a-z0-9-]+)/i);
+  if (m) return m[1].toLowerCase();
+  return null;
+}
+
 const wrap = (fn) => (req, res) => fn(req, res).catch((err) => {
+  if (err.status && err.status < 500) {
+    return res.status(err.status).json({ error: err.message, code: err.code, service: err.service });
+  }
   console.error(err);
   const status = err.code === 'AI_KEY_MISSING' ? 503 : 500;
   const message = err.code === 'AI_KEY_MISSING'
@@ -35,8 +56,9 @@ app.post('/api/auth/signup', wrap(async (req, res) => {
   if (password.length < 6) return res.status(400).json({ error: 'كلمة السر لازم 6 حروف على الأقل' });
   const exists = await store.findTeacherByEmail(email);
   if (exists) return res.status(409).json({ error: 'الإيميل ده متسجل قبل كده، سجّل الدخول' });
-  const teacher = await store.createTeacher({ name, email, passwordHash: hashPassword(password) });
-  res.json({ token: signToken({ id: teacher.id }), teacher: { id: teacher.id, name: teacher.name, email: teacher.email } });
+  const created = await store.createTeacher({ name, email, passwordHash: hashPassword(password) });
+  const teacher = await store.findTeacherById(created.id);
+  res.json({ token: signToken({ id: teacher.id }), teacher: shapeTeacher(teacher) });
 }));
 
 app.post('/api/auth/login', wrap(async (req, res) => {
@@ -48,15 +70,118 @@ app.post('/api/auth/login', wrap(async (req, res) => {
   }
   res.json({
     token: signToken({ id: teacher.id }),
-    teacher: { id: teacher.id, name: teacher.name, email: teacher.email }
+    teacher: shapeTeacher(teacher)
   });
 }));
 
 app.get('/api/me', requireAuth, wrap(async (req, res) => {
   const teacher = await store.findTeacherById(req.teacherId);
   if (!teacher) return res.status(401).json({ error: 'الحساب مش موجود' });
-  res.json({ teacher });
+  if (teacher.slug) await store.ensureServices(teacher.id);
+  res.json({ teacher: shapeTeacher(teacher) });
 }));
+
+/* ---------------- tenant / branding ---------------- */
+
+const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{1,28})[a-z0-9]$/;
+const RESERVED = new Set(['www', 'app', 'api', 'dashboard', 'admin', 'mail', 'assets', 'static', 'login', 'signup']);
+
+function normalizeSlug(raw) {
+  return String(raw || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9-]/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 30);
+}
+
+app.post('/api/onboarding', requireAuth, wrap(async (req, res) => {
+  const platformName = clean(req.body.platformName, 60);
+  const slug = normalizeSlug(req.body.slug || platformName);
+  const tagline = clean(req.body.tagline, 120);
+  const brandColor = /^#[0-9a-f]{6}$/i.test(String(req.body.brandColor || '')) ? req.body.brandColor : '#0f766e';
+  const logoEmoji = String(req.body.logoEmoji || '📘').slice(0, 4);
+  if (!platformName) return res.status(400).json({ error: 'اكتب اسم المنصة' });
+  if (!SLUG_RE.test(slug)) return res.status(400).json({ error: 'الرابط لازم يكون من 3 لـ 30 حرف إنجليزي أو أرقام أو شرطة' });
+  if (RESERVED.has(slug)) return res.status(400).json({ error: 'الاسم ده محجوز، اختار غيره' });
+  const taken = await store.findTeacherBySlug(slug);
+  if (taken && taken.id !== req.teacherId) return res.status(409).json({ error: 'الرابط ده محجوز لمدرس تاني' });
+  const coverUrl = typeof req.body.coverUrl === 'string' ? req.body.coverUrl : undefined;
+  if (coverUrl && !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(coverUrl)) {
+    return res.status(400).json({ error: 'صيغة الصورة مش مدعومة' });
+  }
+  if (coverUrl && coverUrl.length > 1_600_000) {
+    return res.status(413).json({ error: 'صورة الكوفر كبيرة — جرّب صورة أصغر' });
+  }
+  const cs = req.body.coverSettings || {};
+  const coverSettings = {
+    height: Math.max(120, Math.min(420, Number(cs.height) || 220)),
+    position: ['center', 'top', 'bottom'].includes(cs.position) ? cs.position : 'center'
+  };
+  const teacher = await store.setBranding(req.teacherId, { slug, platformName, tagline, brandColor, logoEmoji, coverUrl, coverSettings });
+  await store.ensureServices(teacher.id);
+  res.json({ teacher: shapeTeacher(teacher) });
+}));
+
+app.get('/api/branding/check', wrap(async (req, res) => {
+  const slug = normalizeSlug(req.query.slug);
+  if (!SLUG_RE.test(slug)) return res.json({ available: false, reason: 'صيغة غير صحيحة' });
+  if (RESERVED.has(slug)) return res.json({ available: false, reason: 'محجوز' });
+  const taken = await store.findTeacherBySlug(slug);
+  res.json({ available: !taken });
+}));
+
+app.get('/api/public/site', wrap(async (req, res) => {
+  const slug = req.query.slug ? normalizeSlug(req.query.slug) : tenantSlugFromRequest(req);
+  if (!slug) return res.status(404).json({ error: 'المنصة مش موجودة' });
+  const teacher = await store.findTeacherBySlug(slug);
+  if (!teacher || !teacher.platform_name) return res.status(404).json({ error: 'المنصة مش موجودة' });
+  const [exams, services, courses, announcements, sessions] = await Promise.all([
+    store.publicExamsFor(teacher.id),
+    store.listServices(teacher.id),
+    store.publicCoursesFor(teacher.id),
+    store.listAnnouncements(teacher.id, 5),
+    store.publicSessionsFor(teacher.id)
+  ]);
+  const enabled = services.filter((s) => s.enabled).map((s) => s.key);
+  const counts = await store.publicCounts(teacher.id);
+  res.json({
+    site: {
+      slug: teacher.slug,
+      platformName: teacher.platform_name,
+      tagline: teacher.tagline,
+      brandColor: teacher.brand_color,
+      logoEmoji: teacher.logo_emoji,
+      teacherName: teacher.name,
+      coverUrl: teacher.cover_url || '',
+      counts,
+      coverSettings: teacher.cover_settings || { height: 220, position: 'center' },
+      services: services.map((s) => ({ key: s.key, title: s.title, enabled: s.enabled, position: s.position })),
+      enabled,
+      exams: enabled.includes('online_exams') ? exams : [],
+      courses: enabled.includes('courses') ? courses : [],
+      announcements: enabled.includes('announcements') ? announcements : [],
+      sessions: enabled.includes('live_sessions')
+        ? sessions.map((x) => ({ id: x.id, title: x.title, description: x.description, startsAt: x.starts_at, durationMin: x.duration_min, provider: x.provider }))
+        : []
+    }
+  });
+}));
+
+function shapeTeacher(t) {
+  return {
+    id: t.id,
+    name: t.name,
+    email: t.email,
+    slug: t.slug || null,
+    platformName: t.platform_name || '',
+    tagline: t.tagline || '',
+    brandColor: t.brand_color || '#0f766e',
+    logoEmoji: t.logo_emoji || '📘',
+    coverUrl: t.cover_url || '',
+    coverSettings: t.cover_settings || { height: 220, position: 'center' }
+  };
+}
 
 /* ---------------- AI generation ---------------- */
 
@@ -169,7 +294,9 @@ app.post('/api/public/exam/:token/submit', wrap(async (req, res) => {
     teacherId: exam.teacherId,
     studentName,
     studentPhone,
-    answers
+    answers,
+    focusLost: req.body.focusLost,
+    meta: req.body.meta
   });
   res.json({ ok: true, submissionId: id });
 }));
@@ -248,6 +375,7 @@ app.get('/api/exams/:id/report', requireAuth, wrap(async (req, res) => {
     return {
       id: s.id,
       name: s.studentName,
+      focusLost: s.focusLost || 0,
       phone: s.studentPhone,
       score: totals.score,
       max: totals.max,
@@ -291,6 +419,282 @@ app.get('/api/exams/:id/report', requireAuth, wrap(async (req, res) => {
 
 const dist = path.join(__dirname, '..', 'dist');
 app.use(express.static(dist, { index: false }));
+
+/* ---------------- builder: services ---------------- */
+
+app.get('/api/services', requireAuth, wrap(async (req, res) => {
+  await store.ensureServices(req.teacherId);
+  await store.reconcileEntitlements(req.teacherId);
+  const rows = await store.listServices(req.teacherId);
+  const cat = await store.catalog();
+  const byKey = new Map(cat.map((s) => [s.key, s]));
+  const { total } = await store.addonTotal(req.teacherId);
+  res.json({
+    billing: { mode: 'demo', currency: 'EGP', note: 'دفع تجريبي — مفيش أي مبلغ بيتخصم فعليًا' },
+    addonTotal: total,
+    services: rows.map((r) => {
+      const meta = byKey.get(r.key) || {};
+      return {
+        key: r.key,
+        enabled: r.enabled,
+        position: r.position,
+        title: r.title || meta.title || r.key,
+        icon: meta.icon || '•',
+        desc: meta.desc || '',
+        ready: !!meta.ready,
+        included: meta.included !== false,
+        price: Number(meta.price || 0)
+      };
+    })
+  });
+}));
+
+// Demo checkout: writes a payment record, then the entitlement check lets the service on.
+app.post('/api/services/:key/purchase', requireAuth, wrap(async (req, res) => {
+  const payment = await store.purchaseService(req.teacherId, String(req.params.key), { provider: 'demo' });
+  const { total } = await store.addonTotal(req.teacherId);
+  res.json({ payment, addonTotal: total, billing: { mode: 'demo', currency: 'EGP' } });
+}));
+
+app.patch('/api/services', requireAuth, wrap(async (req, res) => {
+  const items = Array.isArray(req.body.items) ? req.body.items.slice(0, 30) : [];
+  const rows = await store.saveServices(req.teacherId, items);
+  const { total, keys } = await store.addonTotal(req.teacherId);
+  res.json({
+    services: rows.map((r) => ({ key: r.key, enabled: r.enabled, position: r.position, title: r.title })),
+    addonTotal: total,
+    activeAddons: keys,
+    billing: { mode: 'demo', currency: 'EGP' }
+  });
+}));
+
+/* ---------------- courses (tenant-scoped) ---------------- */
+
+app.get('/api/courses', requireAuth, wrap(async (req, res) => {
+  res.json({ courses: await store.listCourses(req.teacherId) });
+}));
+
+app.post('/api/courses', requireAuth, wrap(async (req, res) => {
+  const title = clean(req.body.title, 90);
+  if (!title) return res.status(400).json({ error: 'اكتب اسم الكورس' });
+  const course = await store.createCourse(req.teacherId, {
+    title,
+    description: clean(req.body.description, 600),
+    emoji: String(req.body.emoji || '📚').slice(0, 4),
+    isFree: req.body.isFree !== false,
+    price: req.body.price
+  });
+  res.json({ course });
+}));
+
+app.get('/api/courses/:id', requireAuth, wrap(async (req, res) => {
+  const course = await store.getCourseWithLessons(req.teacherId, req.params.id);
+  if (!course) return res.status(404).json({ error: 'الكورس مش موجود' });
+  res.json({ course });
+}));
+
+app.patch('/api/courses/:id', requireAuth, wrap(async (req, res) => {
+  const course = await store.updateCourse(req.teacherId, req.params.id, {
+    title: req.body.title != null ? clean(req.body.title, 90) : null,
+    description: req.body.description != null ? clean(req.body.description, 600) : null,
+    emoji: req.body.emoji != null ? String(req.body.emoji).slice(0, 4) : null,
+    isFree: req.body.isFree,
+    price: req.body.price
+  });
+  if (!course) return res.status(404).json({ error: 'الكورس مش موجود' });
+  res.json({ course });
+}));
+
+app.delete('/api/courses/:id', requireAuth, wrap(async (req, res) => {
+  const ok = await store.deleteCourse(req.teacherId, req.params.id);
+  if (!ok) return res.status(404).json({ error: 'الكورس مش موجود' });
+  res.json({ deleted: true });
+}));
+
+app.post('/api/courses/:id/lessons', requireAuth, wrap(async (req, res) => {
+  const title = clean(req.body.title, 90);
+  if (!title) return res.status(400).json({ error: 'اكتب عنوان الدرس' });
+  const lesson = await store.addLesson(req.teacherId, req.params.id, {
+    title,
+    body: clean(req.body.body, 20000),
+    videoUrl: clean(req.body.videoUrl, 500)
+  });
+  if (!lesson) return res.status(404).json({ error: 'الكورس مش موجود' });
+  res.json({ lesson });
+}));
+
+app.delete('/api/lessons/:id', requireAuth, wrap(async (req, res) => {
+  const ok = await store.deleteLesson(req.teacherId, req.params.id);
+  if (!ok) return res.status(404).json({ error: 'الدرس مش موجود' });
+  res.json({ deleted: true });
+}));
+
+/* ---------------- announcements ---------------- */
+
+app.get('/api/announcements', requireAuth, wrap(async (req, res) => {
+  res.json({ announcements: await store.listAnnouncements(req.teacherId) });
+}));
+
+app.post('/api/announcements', requireAuth, wrap(async (req, res) => {
+  const title = clean(req.body.title, 120);
+  if (!title) return res.status(400).json({ error: 'اكتب عنوان الإعلان' });
+  res.json({ announcement: await store.createAnnouncement(req.teacherId, { title, body: clean(req.body.body, 2000) }) });
+}));
+
+app.delete('/api/announcements/:id', requireAuth, wrap(async (req, res) => {
+  const ok = await store.deleteAnnouncement(req.teacherId, req.params.id);
+  if (!ok) return res.status(404).json({ error: 'الإعلان مش موجود' });
+  res.json({ deleted: true });
+}));
+
+/* ---------------- public: a tenant's course ---------------- */
+
+app.get('/api/public/course/:id', wrap(async (req, res) => {
+  const slug = req.query.slug ? normalizeSlug(req.query.slug) : tenantSlugFromRequest(req);
+  if (!slug) return res.status(404).json({ error: 'المنصة مش موجودة' });
+  const teacher = await store.findTeacherBySlug(slug);
+  if (!teacher || !teacher.platform_name) return res.status(404).json({ error: 'المنصة مش موجودة' });
+  const course = await store.getCourseWithLessons(teacher.id, req.params.id);
+  if (!course) return res.status(404).json({ error: 'الكورس مش موجود' });
+  res.json({
+    course: {
+      id: course.id,
+      title: course.title,
+      description: course.description,
+      emoji: course.emoji,
+      lessons: course.lessons.map((l) => ({
+        id: l.id, title: l.title, body: l.body, position: l.position,
+        videoProvider: l.video_provider || '', videoRef: l.video_ref || '',
+        embedUrl: l.video_provider === 'youtube' ? `https://www.youtube-nocookie.com/embed/${l.video_ref}` : (l.video_provider === 'url' ? l.video_ref : '')
+      }))
+    },
+    site: {
+      slug: teacher.slug,
+      platformName: teacher.platform_name,
+      brandColor: teacher.brand_color,
+      logoEmoji: teacher.logo_emoji
+    }
+  });
+}));
+
+
+/* ---------------- live sessions (phase 1) ---------------- */
+
+const PROVIDERS = new Set(['link', 'zoom', 'meet', 'youtube', 'livekit']);
+
+app.get('/api/sessions', requireAuth, wrap(async (req, res) => {
+  res.json({ sessions: await store.listSessions(req.teacherId) });
+}));
+
+app.post('/api/sessions', requireAuth, wrap(async (req, res) => {
+  const title = clean(req.body.title, 120);
+  const startsAt = String(req.body.startsAt || '').trim();
+  if (!title) return res.status(400).json({ error: 'اكتب عنوان الحصة' });
+  const when = new Date(startsAt);
+  if (!startsAt || Number.isNaN(when.getTime())) return res.status(400).json({ error: 'اختار ميعاد صحيح' });
+  const provider = PROVIDERS.has(String(req.body.provider)) ? String(req.body.provider) : 'link';
+  const joinUrl = clean(req.body.joinUrl, 500);
+  if (provider !== 'livekit' && !/^https?:\/\//i.test(joinUrl)) {
+    return res.status(400).json({ error: 'حط لينك الحصة (يبدأ بـ https://)' });
+  }
+  const session = await store.createSession(req.teacherId, {
+    title,
+    description: clean(req.body.description, 600),
+    startsAt: when.toISOString(),
+    durationMin: req.body.durationMin,
+    provider,
+    joinUrl
+  });
+  res.json({ session });
+}));
+
+app.delete('/api/sessions/:id', requireAuth, wrap(async (req, res) => {
+  const ok = await store.deleteSession(req.teacherId, req.params.id);
+  if (!ok) return res.status(404).json({ error: 'الحصة مش موجودة' });
+  res.json({ deleted: true });
+}));
+
+app.get('/api/sessions/:id/attendance', requireAuth, wrap(async (req, res) => {
+  const rows = await store.sessionAttendance(req.teacherId, req.params.id);
+  if (!rows) return res.status(404).json({ error: 'الحصة مش موجودة' });
+  res.json({ attendance: rows });
+}));
+
+// A student taps join: the attendance row is written first, then the link is handed back.
+app.post('/api/public/session/:id/join', wrap(async (req, res) => {
+  const slug = req.query.slug ? normalizeSlug(req.query.slug) : tenantSlugFromRequest(req);
+  if (!slug) return res.status(404).json({ error: 'المنصة مش موجودة' });
+  const teacher = await store.findTeacherBySlug(slug);
+  if (!teacher || !teacher.platform_name) return res.status(404).json({ error: 'المنصة مش موجودة' });
+  const name = clean(req.body.studentName, 80);
+  if (!name) return res.status(400).json({ error: 'اكتب اسمك الأول' });
+  const session = await store.recordAttendance(teacher.id, req.params.id, {
+    studentName: name,
+    studentPhone: clean(req.body.studentPhone, 30)
+  });
+  if (!session) return res.status(404).json({ error: 'الحصة مش موجودة' });
+  res.json({ joinUrl: session.join_url, title: session.title, startsAt: session.starts_at });
+}));
+
+
+/* ---------------- handouts (paid add-on) ---------------- */
+
+app.get('/api/handouts', requireAuth, wrap(async (req, res) => {
+  res.json({ handouts: await store.listHandouts(req.teacherId) });
+}));
+
+app.post('/api/handouts', requireAuth, wrap(async (req, res) => {
+  const ok = await store.hasEntitlement(req.teacherId, 'handout_generator');
+  if (!ok) {
+    return res.status(402).json({
+      error: 'مولّد الملازم إضافة مدفوعة — لازم تفعيلها الأول',
+      code: 'PAYMENT_REQUIRED',
+      service: 'handout_generator'
+    });
+  }
+  const course = await store.getCourseWithLessons(req.teacherId, String(req.body.courseId || ''));
+  if (!course) return res.status(404).json({ error: 'الكورس مش موجود' });
+  if (!course.lessons.length) return res.status(400).json({ error: 'الكورس مفيهوش دروس — ضيف دروس الأول' });
+  const content = await generateHandout({
+    courseTitle: course.title,
+    subject: course.description,
+    lessons: course.lessons
+  });
+  const saved = await store.saveHandout(req.teacherId, {
+    courseId: course.id,
+    title: content.title,
+    subtitle: content.subtitle,
+    content
+  });
+  res.json({ handout: saved });
+}));
+
+app.patch('/api/handouts/:id', requireAuth, wrap(async (req, res) => {
+  const updated = await store.updateHandout(req.teacherId, req.params.id, {
+    title: req.body.title,
+    subtitle: req.body.subtitle,
+    content: req.body.content
+  });
+  if (!updated) return res.status(404).json({ error: 'الملزمة مش موجودة' });
+  res.json({ handout: updated });
+}));
+
+app.get('/api/handouts/:id', requireAuth, wrap(async (req, res) => {
+  const handout = await store.getHandout(req.teacherId, req.params.id);
+  if (!handout) return res.status(404).json({ error: 'الملزمة مش موجودة' });
+  res.json({ handout });
+}));
+
+app.delete('/api/handouts/:id', requireAuth, wrap(async (req, res) => {
+  const ok = await store.deleteHandout(req.teacherId, req.params.id);
+  if (!ok) return res.status(404).json({ error: 'الملزمة مش موجودة' });
+  res.json({ deleted: true });
+}));
+
+app.get('/api/overview', requireAuth, wrap(async (req, res) => {
+  res.json({ overview: await store.overview(req.teacherId) });
+}));
+
 app.get('/health', (req, res) => res.json({ ok: true }));
 app.get('*', (req, res, next) => {
   if (req.path.startsWith('/api/')) return next();

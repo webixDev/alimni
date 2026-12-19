@@ -1,0 +1,154 @@
+/* ==========================================================================
+   Alimni - Design Tokens v1  |  RTL first  |  2026-12-19
+   Single source of truth: every value lives here, nothing hard-coded in components.
+   ========================================================================== */
+
+:root {
+  /* ---------- 1) BRAND ---------- */
+  --a-brand-50:  #ECFAF3;
+  --a-brand-100: #D3F2E2;
+  --a-brand-200: #A7E4C7;
+  --a-brand-300: #6FCFA5;
+  --a-brand-400: #3AB280;
+  --a-brand-500: #189161;   /* default */
+  --a-brand-600: #0E7549;   /* hover */
+  --a-brand-700: #0B5C3A;   /* pressed / sidebar */
+  --a-brand-800: #08472E;
+  --a-brand-900: #063423;
+
+  /* ---------- 2) NEUTRALS (warm, not blue) ---------- */
+  --a-ink-0:   #FFFFFF;
+  --a-ink-25:  #FBFAF8;
+  --a-ink-50:  #F7F6F3;
+  --a-ink-100: #F0EEE9;
+  --a-ink-200: #E4E1DA;
+  --a-ink-300: #D2CEC4;
+  --a-ink-400: #ABA69B;
+  --a-ink-500: #827D73;
+  --a-ink-600: #5D5850;
+  --a-ink-700: #423E37;
+  --a-ink-800: #2A2722;
+  --a-ink-900: #18160F;
+  --a-ink-950: #0D0C08;
+
+  /* ---------- 3) ACCENT (certificates / achievement) ---------- */
+  --a-accent-100: #FBF0D9;
+  --a-accent-500: #E39B1F;
+  --a-accent-600: #C07F10;
+
+  /* ---------- 4) SEMANTIC ---------- */
+  --a-success:    #12803D;  --a-success-bg: #E8F6EC;
+  --a-warning:    #B4690E;  --a-warning-bg: #FDF1DF;
+  --a-danger:     #C13A2E;  --a-danger-bg:  #FBEAE8;
+  --a-info:       #2C63D8;  --a-info-bg:    #EAF0FE;
+
+  /* ---------- 5) SURFACES + TEXT ---------- */
+  --a-bg:            var(--a-ink-50);   /* page bg */
+  --a-surface:       var(--a-ink-0);    /* card / panel */
+  --a-surface-2:     var(--a-ink-100);  /* table head, disabled field */
+  --a-surface-invert: var(--a-ink-900); /* dark sidebar (optional) */
+  --a-border:        var(--a-ink-200);
+  --a-border-strong: var(--a-ink-300);
+  --a-text:          var(--a-ink-900);
+  --a-text-2:        var(--a-ink-600);
+  --a-text-3:        var(--a-ink-500);
+  --a-text-on-brand: #FFFFFF;
+
+  /* ---------- 6) TYPE ---------- */
+  --a-font: "IBM Plex Sans Arabic", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --a-font-latin: "Inter", "IBM Plex Sans Arabic", system-ui, sans-serif;
+  --a-font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", monospace;
+
+  --a-fs-12: 12px;  --a-lh-12: 18px;
+  --a-fs-13: 13px;  --a-lh-13: 20px;
+  --a-fs-14: 14px;  --a-lh-14: 24px;
+  --a-fs-15: 15px;  --a-lh-15: 26px;   /* default body */
+  --a-fs-17: 17px;  --a-lh-17: 30px;
+  --a-fs-18: 18px;  --a-lh-18: 28px;
+  --a-fs-21: 21px;  --a-lh-21: 30px;
+  --a-fs-26: 26px;  --a-lh-26: 36px;
+  --a-fs-34: 34px;  --a-lh-34: 44px;
+  --a-fs-44: 44px;  --a-lh-44: 56px;
+
+  --a-fw-400: 400;
+  --a-fw-500: 500;
+  --a-fw-600: 600;
+  --a-fw-700: 700;
+
+  /* ---------- 7) SPACE (4px grid) ---------- */
+  --a-s-1: 2px;  --a-s-2: 4px;  --a-s-3: 6px;  --a-s-4: 8px;
+  --a-s-5: 12px; --a-s-6: 16px; --a-s-7: 20px; --a-s-8: 24px;
+  --a-s-9: 32px; --a-s-10: 40px; --a-s-11: 48px; --a-s-12: 64px;
+
+  /* ---------- 8) RADII ---------- */
+  --a-r-4: 4px;    /* badge */
+  --a-r-6: 6px;    /* small icon button */
+  --a-r-8: 8px;    /* button / input */
+  --a-r-12: 12px;  /* card */
+  --a-r-16: 16px;  /* modal / panel */
+  --a-r-20: 20px;  /* big sheet */
+  --a-r-full: 999px;
+
+  /* ---------- 9) SHADOWS (border first, shadow second) ---------- */
+  --a-sh-xs: 0 1px 2px rgba(24, 22, 15, .06);
+  --a-sh-sm: 0 1px 3px rgba(24, 22, 15, .08), 0 1px 2px rgba(24, 22, 15, .04);
+  --a-sh-md: 0 4px 12px rgba(24, 22, 15, .08), 0 1px 3px rgba(24, 22, 15, .05);
+  --a-sh-lg: 0 12px 32px rgba(24, 22, 15, .12), 0 2px 6px rgba(24, 22, 15, .06);
+  --a-sh-xl: 0 24px 64px rgba(24, 22, 15, .18);
+  --a-sh-drag: 0 18px 40px rgba(24, 22, 15, .20), 0 4px 12px rgba(24, 22, 15, .10);
+  --a-ring: 0 0 0 3px rgba(24, 145, 97, .28);   /* focus */
+
+  /* ---------- 10) MOTION ---------- */
+  --a-d-1: 80ms;   /* press */
+  --a-d-2: 140ms;  /* hover / color */
+  --a-d-3: 200ms;  /* buttons, dropdown */
+  --a-d-4: 250ms;  /* tabs, tooltip */
+  --a-d-5: 320ms;  /* modal, drawer, popover */
+  --a-d-6: 420ms;  /* page / screen */
+
+  --a-ease-standard:   cubic-bezier(.2, 0, 0, 1);
+  --a-ease-out:        cubic-bezier(.16, 1, .3, 1);
+  --a-ease-in:         cubic-bezier(.4, 0, 1, 1);
+  --a-ease-in-out:     cubic-bezier(.65, 0, .35, 1);
+  --a-ease-emphasized: cubic-bezier(.32, .72, 0, 1);
+  --a-ease-snap:       cubic-bezier(.76, 0, .24, 1);
+
+  /* ---------- 11) LAYOUT ---------- */
+  --a-sidebar-w: 264px;
+  --a-rail-w: 72px;
+  --a-topbar-h: 64px;
+  --a-inspector-w: 320px;
+  --a-blocks-w: 260px;
+  --a-content-max: 1240px;
+  --a-pad-page: 24px;      /* mobile */
+  --a-pad-page-lg: 32px;   /* desktop */
+
+  /* ---------- 12) Z-INDEX ---------- */
+  --a-z-sticky: 10;
+  --a-z-drawer: 40;
+  --a-z-modal: 50;
+  --a-z-toast: 60;
+  --a-z-drag: 70;
+}
+
+/* ===== base ===== */
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--a-bg);
+  color: var(--a-text);
+  font-family: var(--a-font);
+  font-size: var(--a-fs-15);
+  line-height: var(--a-lh-15);
+  font-weight: var(--a-fw-400);
+  text-align: start;
+}
+::selection { background: var(--a-brand-100); }
+
+/* numbers in tables and cards: tabular + isolated LTR */
+.a-num, table td.is-num, .a-kpi__value {
+  font-family: var(--a-font-latin);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+  unicode-bidi: isolate;
+}

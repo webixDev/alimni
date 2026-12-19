@@ -1,6 +1,19 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { Logo } from '../App.jsx';
+
+// Deterministic shuffle so the same student always sees the same order (stable on refresh)
+function seededShuffle(list, seedText) {
+  let seed = 0;
+  for (let i = 0; i < seedText.length; i++) seed = (seed * 31 + seedText.charCodeAt(i)) % 2147483647;
+  const rand = () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; };
+  const out = list.slice();
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
 
 export default function StudentExam({ token }) {
   const [exam, setExam] = useState(null);
@@ -10,10 +23,54 @@ export default function StudentExam({ token }) {
   const [answers, setAnswers] = useState({});
   const [done, setDone] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [focusLost, setFocusLost] = useState(0);
+  const startedAt = useRef(null);
 
   useEffect(() => {
     api.publicExam(token).then((d) => setExam(d.exam)).catch((e) => setError(e.message));
   }, [token]);
+
+  // integrity signals: tab switches and focus loss are counted, never blocked
+  useEffect(() => {
+    if (!started || done) return;
+    const bump = () => setFocusLost((n) => n + 1);
+    const onVis = () => { if (document.hidden) bump(); };
+    document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('blur', bump);
+    return () => {
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('blur', bump);
+    };
+  }, [started, done]);
+
+  // copy / paste / right click are blocked on the exam page
+  useEffect(() => {
+    if (!started || done) return;
+    const stop = (e) => e.preventDefault();
+    document.addEventListener('copy', stop);
+    document.addEventListener('cut', stop);
+    document.addEventListener('paste', stop);
+    document.addEventListener('contextmenu', stop);
+    return () => {
+      document.removeEventListener('copy', stop);
+      document.removeEventListener('cut', stop);
+      document.removeEventListener('paste', stop);
+      document.removeEventListener('contextmenu', stop);
+    };
+  }, [started, done]);
+
+  const seed = `${student.name}|${student.phone}|${token}`;
+  const questions = useMemo(() => {
+    if (!exam) return [];
+    return seededShuffle(exam.questions, seed);
+  }, [exam, seed]);
+  const optionOrder = useMemo(() => {
+    const map = {};
+    for (const q of questions) {
+      map[q.id] = q.options ? seededShuffle(q.options.map((_, i) => i), seed + q.id) : [];
+    }
+    return map;
+  }, [questions, seed]);
 
   if (error) {
     return (
@@ -58,8 +115,12 @@ export default function StudentExam({ token }) {
               <span>رقم الموبايل (اختياري)</span>
               <input value={student.phone} onChange={(e) => setStudent({ ...student, phone: e.target.value })} placeholder="01xxxxxxxxx" dir="ltr" />
             </label>
-            {!student.name.trim() && <p className="muted small">اكتب اسمك الأول عشان تبدأ.</p>}
-            <button className="btn btn--primary btn--block" disabled={!student.name.trim()} onClick={() => setStarted(true)}>
+            <p className="muted small exam__note">
+              اسمك هيظهر كعلامة مائية على كل سؤال، وترتيب الأسئلة مختلف لكل طالب،
+              والتنقل بين التابات بيتسجل ويظهر للمدرس في التقرير.
+              بصراحة: مفيش تقنية ويب بتمنع تسجيل الشاشة — العلامة المائية والرصد بيخلّوا أي تسريب معروف صاحبه.
+            </p>
+            <button className="btn btn--primary btn--block" disabled={!student.name.trim()} onClick={() => { startedAt.current = Date.now(); setStarted(true); }}>
               ابدأ الامتحان
             </button>
           </div>
@@ -75,6 +136,8 @@ export default function StudentExam({ token }) {
       await api.submitExam(token, {
         studentName: student.name,
         studentPhone: student.phone,
+        focusLost,
+        meta: { seconds: Math.round((Date.now() - (startedAt.current || Date.now())) / 1000), order: questions.map((q) => q.id) },
         answers: exam.questions.map((q) => ({
           questionId: q.id,
           selectedIndex: answers[q.id]?.selectedIndex ?? null,
@@ -94,23 +157,29 @@ export default function StudentExam({ token }) {
     return a && (a.selectedIndex != null || (a.text && a.text.trim()));
   }).length;
 
+  const mark = `${student.name}${student.phone ? ' · ' + student.phone : ''}`;
+
   return (
-    <div className="student">
+    <div className="student exam" onContextMenu={(e) => e.preventDefault()}>
+      <div className="exam__wm" aria-hidden="true">
+        {Array.from({ length: 12 }).map((_, i) => <span key={i}>{mark}</span>)}
+      </div>
       <div className="student__bar">
         <Logo small />
         <span className="muted small">جاوبت {answered} من {exam.questions.length}</span>
       </div>
       <div className="student__list">
-        {exam.questions.map((q, i) => (
+        {questions.map((q, i) => (
           <div key={q.id} className="student__q">
             <div className="qview__head">
               <span className="badge">{i + 1}</span>
               <span className="chip chip--soft">{q.points} درجة</span>
+              <span className="exam__mark" aria-hidden="true">{mark}</span>
             </div>
             <p className="qview__text">{q.text}</p>
             {q.type === 'mcq' ? (
               <div className="choices">
-                {q.options.map((opt, oi) => (
+                {(optionOrder[q.id] || []).map((oi) => (
                   <label key={oi} className={answers[q.id]?.selectedIndex === oi ? 'choice choice--on' : 'choice'}>
                     <input
                       type="radio"
@@ -118,7 +187,7 @@ export default function StudentExam({ token }) {
                       checked={answers[q.id]?.selectedIndex === oi}
                       onChange={() => setAnswers((a) => ({ ...a, [q.id]: { selectedIndex: oi, text: '' } }))}
                     />
-                    <span>{opt}</span>
+                    <span>{q.options[oi]}</span>
                   </label>
                 ))}
               </div>
@@ -127,6 +196,7 @@ export default function StudentExam({ token }) {
                 rows={q.type === 'essay' ? 5 : 3}
                 placeholder="اكتب إجابتك هنا…"
                 value={answers[q.id]?.text || ''}
+                onPaste={(e) => e.preventDefault()}
                 onChange={(e) => setAnswers((a) => ({ ...a, [q.id]: { selectedIndex: null, text: e.target.value } }))}
               />
             )}
