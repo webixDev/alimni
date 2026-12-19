@@ -613,7 +613,7 @@ h1, h2, h3, h4, .hero__title, .admin__title, .admin__h2, .kpi__value, .site__hea
   color: var(--ed-ink-2); font-size: 13.5px;
 }
 .hero__proof bdi { font-family: var(--a-font-display); font-size: 22px; font-weight: 700; color: var(--ed-ink); margin-inline-end: 4px; }
-.hero__search { width: 100%; max-width: 560px; margin-top: 4px; }
+.hero__search { width: 100%; max-width: 560px; margin-top: 4px; align-self: flex-start; }
 .hero__input {
   width: 100%; min-height: 50px; border: 0; border-bottom: 1px solid var(--ed-rule-strong);
   background: transparent; color: var(--ed-ink); padding: 6px 2px; font-size: 15px; border-radius: 0;
@@ -674,7 +674,7 @@ h1, h2, h3, h4, .hero__title, .admin__title, .admin__h2, .kpi__value, .site__hea
   box-shadow: inset -3px 0 0 var(--a-brand-700, var(--a-brand));
 }
 .shell__top { border-bottom: 1px solid var(--ed-rule-strong); }
-.shell__body h1, .page-title { font-family: var(--a-font-display); }
+.shell__body h1, .page-title { font-family: var(--a-font-display); font-size: 42px; font-weight: 700; line-height: 1.1; }
 
 .kpis {
   grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0;
