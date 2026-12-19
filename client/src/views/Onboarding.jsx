@@ -6,6 +6,25 @@ import { tenantUrl, shadesFrom, contrastWithWhite } from '../tenant.js';
 const PRESETS = ['#189161', '#1d4ed8', '#7c3aed', '#be123c', '#b45309', '#18160f'];
 const EMOJIS = ['📘', '🧪', '📐', '🧠', '🎓', '✏️', '🔬', '📚'];
 
+// Arabic name -> latin slug, so the teacher never has to invent an English link
+const AR2LAT = {
+  'ا': 'a', 'أ': 'a', 'إ': 'e', 'آ': 'a', 'ب': 'b', 'ت': 't', 'ث': 'th', 'ج': 'g', 'ح': 'h',
+  'خ': 'kh', 'د': 'd', 'ذ': 'z', 'ر': 'r', 'ز': 'z', 'س': 's', 'ش': 'sh', 'ص': 's', 'ض': 'd',
+  'ط': 't', 'ظ': 'z', 'ع': 'a', 'غ': 'gh', 'ف': 'f', 'ق': 'k', 'ك': 'k', 'ل': 'l', 'م': 'm',
+  'ن': 'n', 'ه': 'h', 'و': 'w', 'ي': 'y', 'ى': 'a', 'ة': 'a', 'ء': '', 'ئ': 'e', 'ؤ': 'o', 'ﻻ': 'la'
+};
+const slugify = (name) => {
+  const latin = String(name || '')
+    .split('')
+    .map((ch) => (AR2LAT[ch] !== undefined ? AR2LAT[ch] : ch))
+    .join('')
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '');
+  return latin.slice(0, 30);
+};
+
 export default function Onboarding({ teacher, onDone }) {
   const [form, setForm] = useState({
     platformName: '',
@@ -20,6 +39,10 @@ export default function Onboarding({ teacher, onDone }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [slugTouched, setSlugTouched] = useState(false);
+
+  const onName = (value) => {
+    setForm((f) => ({ ...f, platformName: value, slug: slugTouched ? f.slug : slugify(value) }));
+  };
 
   // cover: resized in the browser so a phone photo does not travel at full size
   const pickCover = (file) => {
@@ -81,6 +104,27 @@ export default function Onboarding({ teacher, onDone }) {
 
   return (
     <div className="onboarding">
+      <aside className="onboarding__live" aria-hidden="true">
+        <div
+          className="live__cover"
+          style={{
+            height: `${Math.round(form.coverHeight * 0.7)}px`,
+            background: form.coverUrl
+              ? `linear-gradient(rgba(0,0,0,.18), rgba(0,0,0,.18)), url(${form.coverUrl}) ${form.coverPosition}/cover no-repeat`
+              : `linear-gradient(135deg, ${form.brandColor}, ${shadesFrom(form.brandColor)[700]})`
+          }}
+        >
+          <span className="live__emoji">{form.logoEmoji}</span>
+        </div>
+        <div className="live__body">
+          <span className="live__kicker">منصة تعليمية · {form.logoEmoji}</span>
+          <h2 className="live__name">{form.platformName || 'اسم منصتك'}</h2>
+          <p className="live__tagline">{form.tagline || 'جملة قصيرة تشرح المنصة لطلبتك'}</p>
+          <span className="live__link" dir="ltr">{form.slug ? tenantUrl(form.slug) : 'your-platform'}</span>
+          <button type="button" className="live__btn" style={{ background: shadesFrom(form.brandColor)[700] }}>ابدأ الامتحان</button>
+        </div>
+      </aside>
+
       <form className="onboarding__card" onSubmit={submit}>
         <Logo />
         <h1>اعمل منصتك</h1>
@@ -88,7 +132,7 @@ export default function Onboarding({ teacher, onDone }) {
 
         <label className="field">
           <span>اسم المنصة</span>
-          <input value={form.platformName} onChange={set('platformName')} placeholder="مثال: أكاديمية النور" required />
+          <input value={form.platformName} onChange={(e) => onName(e.target.value)} placeholder="مثال: أكاديمية النور" required />
         </label>
 
         <label className="field">
@@ -153,14 +197,14 @@ export default function Onboarding({ teacher, onDone }) {
                   <span key={step} style={{ background: value }} title={step} />
                 ))}
               </div>
-              <div className="brandpreview" style={{ background: form.brandColor }}>
+              <div className="brandpreview" style={{ background: shadesFrom(form.brandColor)[700] }}>
                 <span className="brandpreview__name">{form.platformName || 'اسم منصتك'}</span>
                 <span className="brandpreview__btn">ابدأ الامتحان</span>
               </div>
-              {contrastWithWhite(form.brandColor) < 4.5 && (
+              {contrastWithWhite(shadesFrom(form.brandColor)[700]) < 4.5 && (
                 <p className="colorwarn">
-                  اللون ده فاتح — النص الأبيض عليه مش هيبان كفاية (تباين {contrastWithWhite(form.brandColor)}:1، والمطلوب 4.5:1).
-                  جرّب درجة أغمق زي <bdi dir="ltr">{shadesFrom(form.brandColor)[600]}</bdi>. تحذير مش منع — القرار قرارك.
+                  اللون ده فاتح — النص الأبيض على الزرار مش هيبان كفاية (تباين {contrastWithWhite(shadesFrom(form.brandColor)[700])}:1، والمطلوب 4.5:1).
+                  جرّب درجة أغمق زي <bdi dir="ltr">{shadesFrom(form.brandColor)[700]}</bdi>. تحذير مش منع — القرار قرارك.
                 </p>
               )}
             </>

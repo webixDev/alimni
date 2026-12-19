@@ -729,3 +729,17 @@ h1, h2, h3, h4, .hero__title, .admin__title, .admin__h2, .kpi__value, .site__hea
 .behind li, .behind { color: var(--ed-ink-2); }
 .table th { font-family: var(--a-font); font-size: 12px; letter-spacing: .03em; color: var(--ed-muted); border-bottom: 1px solid var(--ed-ink); }
 .table td { border-bottom: 1px solid var(--ed-rule); }
+
+/* --- onboarding: two columns on desktop with a live preview --- */
+.onboarding { display: grid; grid-template-columns: minmax(0, 460px) minmax(0, 460px); gap: 28px; align-items: start; justify-content: center; place-items: stretch; padding: 32px 20px; background: var(--ed-paper); }
+.onboarding__card { max-width: none; background: var(--ed-paper); border: 1px solid var(--ed-rule); border-radius: 2px; box-shadow: none; padding: 26px 24px; }
+.onboarding__live { position: sticky; top: 32px; border: 1px solid var(--ed-rule); border-radius: 2px; background: var(--ed-paper); overflow: hidden; }
+.live__cover { position: relative; display: grid; place-items: center; background: var(--ed-paper-2); }
+.live__emoji { font-size: 34px; filter: grayscale(.2); }
+.live__body { padding: 20px 18px 22px; display: flex; flex-direction: column; gap: 10px; }
+.live__kicker { font-size: 11.5px; letter-spacing: .08em; color: var(--ed-muted); }
+.live__name { font-family: var(--a-font-display); font-size: 32px; line-height: 1.15; color: var(--ed-ink); margin: 0; }
+.live__tagline { font-size: 14px; color: var(--ed-ink-2); margin: 0; }
+.live__link { font-size: 12.5px; color: var(--ed-muted); border-top: 1px solid var(--ed-rule); padding-top: 10px; }
+.live__btn { align-self: flex-start; color: #fff; border: 0; border-radius: 2px; padding: 12px 22px; font-family: inherit; font-size: 15px; font-weight: 600; cursor: default; }
+@media (max-width: 980px) { .onboarding { grid-template-columns: minmax(0, 460px); } .onboarding__live { display: none; } }
