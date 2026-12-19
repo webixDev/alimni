@@ -197,10 +197,6 @@ export default function Onboarding({ teacher, onDone }) {
                   <span key={step} style={{ background: value }} title={step} />
                 ))}
               </div>
-              <div className="brandpreview" style={{ background: shadesFrom(form.brandColor)[700] }}>
-                <span className="brandpreview__name">{form.platformName || 'اسم منصتك'}</span>
-                <span className="brandpreview__btn">ابدأ الامتحان</span>
-              </div>
               {contrastWithWhite(shadesFrom(form.brandColor)[700]) < 4.5 && (
                 <p className="colorwarn">
                   اللون ده فاتح — النص الأبيض على الزرار مش هيبان كفاية (تباين {contrastWithWhite(shadesFrom(form.brandColor)[700])}:1، والمطلوب 4.5:1).
