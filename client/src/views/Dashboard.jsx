@@ -7,6 +7,7 @@ import Courses from './Courses.jsx';
 import Announcements from './Announcements.jsx';
 import LiveSessions from './LiveSessions.jsx';
 import Handouts from './Handouts.jsx';
+import Students from './Students.jsx';
 import { tenantUrl } from '../tenant.js';
 
 export default function Dashboard({ teacher, tab = 'exams' }) {
@@ -126,6 +127,7 @@ export default function Dashboard({ teacher, tab = 'exams' }) {
       )}
 
       {tab === 'builder' && <Builder api={api} />}
+      {tab === 'students' && <Students />}
       {tab === 'courses' && <Courses api={api} />}
       {tab === 'live' && <LiveSessions api={api} />}
       {tab === 'handouts' && <Handouts api={api} />}

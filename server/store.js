@@ -239,6 +239,20 @@ export async function getStudentHistory(teacherId, studentId) {
   return { student, submissions: rows };
 }
 
+export async function importStudents(teacherId, rows) {
+  let added = 0;
+  for (const row of rows) {
+    const { rowCount } = await q(
+      `INSERT INTO students (id, teacher_id, name, phone) VALUES ($1,$2,$3,$4)
+       ON CONFLICT (teacher_id, phone) WHERE phone <> ''
+       DO UPDATE SET name = EXCLUDED.name`,
+      [newId(), teacherId, row.name, row.phone]
+    );
+    added += rowCount || 0;
+  }
+  return added;
+}
+
 /* ---------------- student result links ---------------- */
 
 export async function getResultByToken(token) {

@@ -4,6 +4,7 @@ import { applyBrand } from './tenant.js';
 
 export const NAV = [
   { key: 'exams', label: 'الامتحانات', icon: '📝', section: 'الرئيسية' },
+  { key: 'students', label: 'الطلبة', icon: '👥', section: 'الرئيسية' },
   { key: 'courses', label: 'الكورسات', icon: '📚', section: 'الرئيسية' },
   { key: 'builder', label: 'منصتي', icon: '🧩', section: 'الرئيسية' },
   { key: 'live', label: 'الحصص', icon: '🎥', section: 'التواصل' },

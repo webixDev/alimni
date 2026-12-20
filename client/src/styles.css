@@ -798,3 +798,22 @@ h1, h2, h3, h4, .hero__title, .admin__title, .admin__h2, .kpi__value, .site__hea
   .result__row { grid-template-columns: 1fr auto; }
   .result__row-pct { display: none; }
 }
+
+/* --- teacher students roster --- */
+.import { border: 1px solid var(--ed-rule); padding: 16px 18px; margin-bottom: 18px; display: flex; flex-direction: column; gap: 10px; background: var(--ed-paper); }
+.import textarea { width: 100%; font-family: inherit; font-size: 14px; border: 1px solid var(--ed-rule); background: var(--ed-paper-2); padding: 10px 12px; border-radius: 2px; }
+.ok-note { border: 1px solid var(--ed-rule); border-inline-start: 3px solid var(--brand-solid, var(--a-brand-700, var(--brand))); padding: 10px 12px; font-size: 13px; color: var(--ed-ink); margin: 0 0 14px; }
+.students__search { margin: 0 0 14px; max-width: 320px; }
+.students__table { width: 100%; border-collapse: collapse; }
+.students__table th { text-align: right; }
+.student-hist { border: 1px solid var(--ed-rule); border-top: 3px solid var(--ed-ink); padding: 16px 18px; margin-top: 22px; background: var(--ed-paper); }
+.student-hist__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.student-hist__head h2 { font-family: var(--a-font-display); font-size: 24px; margin: 0; }
+.student-hist__row { display: grid; grid-template-columns: 1fr auto auto auto; gap: 14px; align-items: center; border-bottom: 1px solid var(--ed-rule); padding: 10px 0; }
+.student-hist__score { font-family: var(--a-font-display); font-size: 18px; }
+.student-hist__pct.is-ok { color: var(--brand-solid, var(--a-brand-700, var(--brand))); }
+.student-hist__pct.is-bad { color: #a12a1c; }
+@media (max-width: 620px) {
+  .student-hist__row { grid-template-columns: 1fr auto; }
+  .student-hist__pct { display: none; }
+}

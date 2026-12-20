@@ -80,6 +80,9 @@ export const api = {
   publicResult: (token) => request(`/public/result/${encodeURIComponent(token)}`, { auth: false }),
   studentResults: (slug, { name, phone }) =>
     request(`/public/site/${encodeURIComponent(slug)}/results?name=${encodeURIComponent(name)}&phone=${encodeURIComponent(phone)}`, { auth: false }),
+  students: () => request('/students'),
+  student: (id) => request(`/students/${id}`),
+  importStudents: (text) => request('/students/import', { method: 'POST', body: { text } }),
   examAnswersVisibility: (id, showAnswers) =>
     request(`/exams/${id}/answers-visibility`, { method: 'PATCH', body: { showAnswers } })
 };

@@ -326,6 +326,76 @@ app.post('/api/public/exam/:token/submit', wrap(async (req, res) => {
   res.json({ ok: true, submissionId: id, resultToken });
 }));
 
+/* ---------------- students roster (teacher side) ---------------- */
+
+function scoreOfRow(row) {
+  const questions = new Map((row.questions || []).map((q) => [q.id, q]));
+  let got = 0;
+  let max = 0;
+  for (const a of row.answers || []) {
+    const q = questions.get(a.questionId);
+    max += Number(q ? q.points : a.maxScore) || 0;
+    got += Number(a.score) || 0;
+  }
+  const total = Math.round(max * 10) / 10;
+  const score = Math.round(got * 10) / 10;
+  return { score, total, percent: total > 0 ? Math.round((score / total) * 100) : 0 };
+}
+
+app.get('/api/students', requireAuth, wrap(async (req, res) => {
+  res.json({ students: await store.listStudents(req.teacherId) });
+}));
+
+app.get('/api/students/:id', requireAuth, wrap(async (req, res) => {
+  const data = await store.getStudentHistory(req.params.id, req.teacherId);
+  if (!data) return res.status(404).json({ error: 'الطالب مش موجود' });
+  res.json({
+    student: { id: data.student.id, name: data.student.name, phone: data.student.phone, createdAt: data.student.created_at },
+    submissions: data.submissions.map((row) => ({
+      id: row.id,
+      examId: row.exam_id,
+      examTitle: row.title,
+      submittedAt: row.submitted_at,
+      gradedAt: row.graded_at,
+      ...scoreOfRow(row)
+    }))
+  });
+}));
+
+// paste "اسم, رقم" per line (comma, tab, or spaces); duplicates update the name
+app.post('/api/students/import', requireAuth, wrap(async (req, res) => {
+  const raw = String(req.body.text || '').slice(0, 20000);
+  const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const parsed = [];
+  const skipped = [];
+  for (const line of lines) {
+    const parts = line.split(/[,;\t]+|\s{2,}/).map((p) => p.trim()).filter(Boolean);
+    let name = '';
+    let phone = '';
+    if (parts.length >= 2) {
+      name = parts[0];
+      phone = parts.slice(1).join('');
+    } else {
+      const single = parts[0] || '';
+      const m = single.match(/(\+?\d[\d\s-]{6,})/);
+      if (m) {
+        phone = m[1];
+        name = single.replace(m[1], '').trim();
+      } else {
+        name = single;
+      }
+    }
+    const digits = phone.replace(/[^0-9]/g, '');
+    if (!name || digits.length < 8) { skipped.push(line); continue; }
+    parsed.push({ name: name.slice(0, 80), phone: digits });
+  }
+  if (!parsed.length) {
+    return res.status(400).json({ error: 'مفيش سطور صالحة — كل سطر لازم يكون «الاسم, رقم الموبايل»' });
+  }
+  const added = await store.importStudents(req.teacherId, parsed.slice(0, 500));
+  res.json({ ok: true, added, skipped: skipped.length, total: parsed.length });
+}));
+
 /* ---------------- student results (private links) ---------------- */
 
 // What a student may see: his score always; per-question right/wrong only if the teacher allows it.
