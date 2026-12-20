@@ -363,16 +363,30 @@ app.get('/api/activation', requireAuth, wrap(async (req, res) => {
   const teacher = await store.findTeacherById(req.teacherId);
   const request = await store.myActivationState(req.teacherId);
   const services = await store.listServices(req.teacherId);
-  const { total } = await store.addonTotal(req.teacherId);
-  const paid = services.filter((s) => s.enabled && Number(s.price_monthly) > 0);
+  const cat = await store.catalog();
+  const priceOf = new Map(cat.map((c) => [c.key, Number(c.price_monthly) || 0]));
+  const shaped = services.map((s) => ({
+    key: s.key,
+    title: s.title,
+    icon: (cat.find((c) => c.key === s.key) || {}).icon || '•',
+    enabled: !!s.enabled,
+    price: priceOf.get(s.key) || 0
+  }));
+  const addons = shaped.filter((s) => s.enabled && s.price > 0);
+  const addonTotal = addons.reduce((a, s) => a + s.price, 0);
   res.json({
     status: teacher.status || 'published',
     activatedAt: teacher.activated_at || null,
     request: request ? { id: request.id, status: request.status, note: request.note, createdAt: request.created_at, decidedAt: request.decided_at } : null,
-    services: services.map((s) => ({ key: s.key, title: s.title, icon: s.icon, enabled: s.enabled, price: Number(s.price_monthly) || 0 })),
-    paid: paid.map((s) => ({ key: s.key, title: s.title, price: Number(s.price_monthly) || 0 })),
-    monthlyTotal: Number(total) || 0,
-    billing: { mode: 'request', note: 'التفعيل دلوقتي بطلب بيوافق عليه المشرف — مفيش دفع أونلاين' }
+    services: shaped,
+    addons,
+    addonTotal,
+    platformFee: null,
+    billing: {
+      mode: 'request',
+      note: 'التفعيل دلوقتي بطلب بيوافق عليه المشرف — مفيش دفع أونلاين',
+      platformNote: 'اشتراك المنصة بيتفق عليه مع الإدارة وقت التفعيل'
+    }
   });
 }));
 
@@ -382,10 +396,13 @@ app.post('/api/activation/request', requireAuth, wrap(async (req, res) => {
   if ((teacher.status || 'published') === 'published') {
     return res.status(400).json({ error: 'منصتك مفعّلة بالفعل' });
   }
-  const { total } = await store.addonTotal(req.teacherId);
+  const cat = await store.catalog();
+  const priceOf = new Map(cat.map((c) => [c.key, Number(c.price_monthly) || 0]));
+  const services = await store.listServices(req.teacherId);
+  const amount = services.filter((s) => s.enabled).reduce((a, s) => a + (priceOf.get(s.key) || 0), 0);
   const created = await store.createActivationRequest(req.teacherId, {
     note: clean(req.body.note, 500),
-    amount: Number(total) || 0
+    amount
   });
   res.json({ ok: true, requestId: created.id, already: created.already });
 }));

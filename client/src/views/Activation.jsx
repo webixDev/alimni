@@ -58,8 +58,12 @@ export default function Activation({ teacher }) {
             ))}
           </ul>
           <div className="activate__total">
-            <span>الإجمالي الشهري</span>
-            <strong>{data.monthlyTotal} ج.م</strong>
+            <span>إضافات مدفوعة</span>
+            <strong>{data.addonTotal ? `${data.addonTotal} ج.م / شهر` : 'مفيش'}</strong>
+          </div>
+          <div className="activate__total">
+            <span>اشتراك المنصة</span>
+            <strong>{data.platformFee ? `${data.platformFee} ج.م / شهر` : 'بيتفق عليه مع الإدارة'}</strong>
           </div>
           <p className="muted small">{data.billing.note}</p>
         </div>
