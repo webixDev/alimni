@@ -9,7 +9,8 @@ export const NAV = [
   { key: 'builder', label: 'منصتي', icon: '🧩', section: 'الرئيسية' },
   { key: 'live', label: 'الحصص', icon: '🎥', section: 'التواصل' },
   { key: 'news', label: 'الإعلانات', icon: '📢', section: 'التواصل' },
-  { key: 'handouts', label: 'الملازم', icon: '📄', section: 'التقدم' }
+  { key: 'handouts', label: 'الملازم', icon: '📄', section: 'التقدم' },
+  { key: 'activate', label: 'تفعيل المنصة', icon: '⚡', section: 'التقدم' }
 ];
 
 export default function Shell({ teacher, active, onNav, onLogout, title, children }) {

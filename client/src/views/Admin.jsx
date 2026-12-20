@@ -12,6 +12,8 @@ const fmt = (d) => {
 
 export default function Admin() {
   const [data, setData] = useState(null);
+  const [requests, setRequests] = useState(null);
+  const [reqErr, setReqErr] = useState('');
   const [err, setErr] = useState('');
   const [openId, setOpenId] = useState(null);
   const [detail, setDetail] = useState(null);
@@ -19,7 +21,20 @@ export default function Admin() {
   useEffect(() => {
     applyBrand('#189161');
     api.adminOverview().then(setData).catch((e) => setErr(e.message));
+    api.adminRequests('pending').then(({ requests }) => setRequests(requests)).catch((e) => setReqErr(e.message));
   }, []);
+
+  const decide = async (id, approve) => {
+    setReqErr('');
+    try {
+      await api.decideRequest(id, approve);
+      const { requests } = await api.adminRequests('pending');
+      setRequests(requests);
+      api.adminOverview().then(setData).catch(() => {});
+    } catch (e) {
+      setReqErr(e.message);
+    }
+  };
 
   useEffect(() => {
     if (!openId) { setDetail(null); return; }
@@ -52,6 +67,30 @@ export default function Admin() {
         </div>
         <button className="btn btn--ghost" onClick={() => navigate('/dashboard')}>رجوع للداشبورد</button>
       </div>
+
+      {requests && (
+        <section className="admin__requests">
+          <h2 className="admin__h2">طلبات التفعيل {requests.length ? `(${requests.length})` : ''}</h2>
+          {reqErr && <p className="error">{reqErr}</p>}
+          {requests.length === 0 && <p className="muted">مفيش طلبات مستنية.</p>}
+          {requests.map((r) => (
+            <div key={r.id} className="admin__req">
+              <div className="admin__req-main">
+                <strong>{r.teacher.platformName || r.teacher.name}</strong>
+                <span className="muted small">{r.teacher.name} · {r.teacher.email}</span>
+                {r.note && <span className="muted small">ملاحظة: {r.note}</span>}
+              </div>
+              <div className="admin__req-side">
+                <span className="admin__req-amount">{r.amount} ج.م / شهر</span>
+                <div className="admin__req-actions">
+                  <button className="btn btn--primary btn--small" onClick={() => decide(r.id, true)}>وافق و فعّل</button>
+                  <button className="btn btn--ghost btn--small" onClick={() => decide(r.id, false)}>رفض</button>
+                </div>
+              </div>
+            </div>
+          ))}
+        </section>
+      )}
 
       <div className="kpis admin__kpis">
         <div className="kpi">

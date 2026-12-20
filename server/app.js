@@ -158,6 +158,13 @@ app.get('/api/public/site', wrap(async (req, res) => {
   if (!slug) return res.status(404).json({ error: 'المنصة مش موجودة' });
   const teacher = await store.findTeacherBySlug(slug);
   if (!teacher || !teacher.platform_name) return res.status(404).json({ error: 'المنصة مش موجودة' });
+  if ((teacher.status || 'published') !== 'published') {
+    return res.status(423).json({
+      error: 'المنصة لسه مش منشورة',
+      code: 'NOT_PUBLISHED',
+      platform: { name: teacher.platform_name, logoEmoji: teacher.logo_emoji, brandColor: teacher.brand_color }
+    });
+  }
   const [exams, services, courses, announcements, sessions] = await Promise.all([
     store.publicExamsFor(teacher.id),
     store.listServices(teacher.id),
@@ -201,6 +208,7 @@ function shapeTeacher(t) {
     brandColor: t.brand_color || '#0f766e',
     logoEmoji: t.logo_emoji || '📘',
     role: t.role || 'teacher',
+    status: t.status || 'published',
     createdAt: t.created_at || null,
     coverUrl: t.cover_url || '',
     coverSettings: t.cover_settings || { height: 220, position: 'center' }
@@ -324,6 +332,62 @@ app.post('/api/public/exam/:token/submit', wrap(async (req, res) => {
     meta: req.body.meta
   });
   res.json({ ok: true, submissionId: id, resultToken });
+}));
+
+app.get('/api/admin/requests', requireAuth, requireSuperAdmin, wrap(async (req, res) => {
+  const status = ['pending', 'approved', 'rejected', 'all'].includes(String(req.query.status)) ? String(req.query.status) : 'pending';
+  const rows = await store.listActivationRequests({ status });
+  res.json({
+    requests: rows.map((r) => ({
+      id: r.id,
+      status: r.status,
+      note: r.note,
+      amount: Number(r.amount) || 0,
+      createdAt: r.created_at,
+      decidedAt: r.decided_at,
+      teacher: { id: r.teacher_id, name: r.teacher_name, email: r.teacher_email, slug: r.slug, platformName: r.platform_name, brandColor: r.brand_color }
+    }))
+  });
+}));
+
+app.post('/api/admin/requests/:id/decide', requireAuth, requireSuperAdmin, wrap(async (req, res) => {
+  const approve = req.body.approve !== false;
+  const out = await store.decideActivationRequest(req.params.id, { approve, adminNote: clean(req.body.note, 500) });
+  if (!out) return res.status(404).json({ error: 'الطلب مش موجود' });
+  res.json({ ok: true, status: out.status });
+}));
+
+/* ---------------- activation: draft platform -> live ---------------- */
+
+app.get('/api/activation', requireAuth, wrap(async (req, res) => {
+  const teacher = await store.findTeacherById(req.teacherId);
+  const request = await store.myActivationState(req.teacherId);
+  const services = await store.listServices(req.teacherId);
+  const { total } = await store.addonTotal(req.teacherId);
+  const paid = services.filter((s) => s.enabled && Number(s.price_monthly) > 0);
+  res.json({
+    status: teacher.status || 'published',
+    activatedAt: teacher.activated_at || null,
+    request: request ? { id: request.id, status: request.status, note: request.note, createdAt: request.created_at, decidedAt: request.decided_at } : null,
+    services: services.map((s) => ({ key: s.key, title: s.title, icon: s.icon, enabled: s.enabled, price: Number(s.price_monthly) || 0 })),
+    paid: paid.map((s) => ({ key: s.key, title: s.title, price: Number(s.price_monthly) || 0 })),
+    monthlyTotal: Number(total) || 0,
+    billing: { mode: 'request', note: 'التفعيل دلوقتي بطلب بيوافق عليه المشرف — مفيش دفع أونلاين' }
+  });
+}));
+
+app.post('/api/activation/request', requireAuth, wrap(async (req, res) => {
+  const teacher = await store.findTeacherById(req.teacherId);
+  if (!teacher.slug) return res.status(400).json({ error: 'اعمل منصتك الأول' });
+  if ((teacher.status || 'published') === 'published') {
+    return res.status(400).json({ error: 'منصتك مفعّلة بالفعل' });
+  }
+  const { total } = await store.addonTotal(req.teacherId);
+  const created = await store.createActivationRequest(req.teacherId, {
+    note: clean(req.body.note, 500),
+    amount: Number(total) || 0
+  });
+  res.json({ ok: true, requestId: created.id, already: created.already });
 }));
 
 /* ---------------- students roster (teacher side) ---------------- */
@@ -736,6 +800,13 @@ app.get('/api/public/course/:id', wrap(async (req, res) => {
   if (!slug) return res.status(404).json({ error: 'المنصة مش موجودة' });
   const teacher = await store.findTeacherBySlug(slug);
   if (!teacher || !teacher.platform_name) return res.status(404).json({ error: 'المنصة مش موجودة' });
+  if ((teacher.status || 'published') !== 'published') {
+    return res.status(423).json({
+      error: 'المنصة لسه مش منشورة',
+      code: 'NOT_PUBLISHED',
+      platform: { name: teacher.platform_name, logoEmoji: teacher.logo_emoji, brandColor: teacher.brand_color }
+    });
+  }
   const course = await store.getCourseWithLessons(teacher.id, req.params.id);
   if (!course) return res.status(404).json({ error: 'الكورس مش موجود' });
   res.json({
@@ -808,6 +879,13 @@ app.post('/api/public/session/:id/join', wrap(async (req, res) => {
   if (!slug) return res.status(404).json({ error: 'المنصة مش موجودة' });
   const teacher = await store.findTeacherBySlug(slug);
   if (!teacher || !teacher.platform_name) return res.status(404).json({ error: 'المنصة مش موجودة' });
+  if ((teacher.status || 'published') !== 'published') {
+    return res.status(423).json({
+      error: 'المنصة لسه مش منشورة',
+      code: 'NOT_PUBLISHED',
+      platform: { name: teacher.platform_name, logoEmoji: teacher.logo_emoji, brandColor: teacher.brand_color }
+    });
+  }
   const name = clean(req.body.studentName, 80);
   if (!name) return res.status(400).json({ error: 'اكتب اسمك الأول' });
   const session = await store.recordAttendance(teacher.id, req.params.id, {

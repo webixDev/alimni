@@ -8,6 +8,8 @@ import StudentExam from './views/StudentExam.jsx';
 import Result from './views/Result.jsx';
 import StudentResults from './views/StudentResults.jsx';
 import Onboarding from './views/Onboarding.jsx';
+import Landing from './views/Landing.jsx';
+import Activation from './views/Activation.jsx';
 import TenantHome from './views/TenantHome.jsx';
 import PublicCourse from './views/PublicCourse.jsx';
 import { tenantFromLocation } from './tenant.js';
@@ -123,7 +125,10 @@ export default function App() {
     );
   }
 
-  if (!teacher) return <Auth onAuthed={onAuthed} />;
+  if (!teacher) {
+    if (path === '/login' || path === '/signup') return <Auth onAuthed={onAuthed} initialMode={path === '/signup' ? 'signup' : 'login'} />;
+    return <Landing onStart={() => navigate('/signup')} onLogin={() => navigate('/login')} />;
+  }
 
   if (!teacher.slug) {
     return (
@@ -153,7 +158,7 @@ export default function App() {
 
   return (
     <Shell teacher={teacher} active={dashTab} onNav={setDashTab} onLogout={onLogout} title={teacher.platformName || 'علمني'}>
-      <Dashboard teacher={teacher} tab={dashTab} />
+      {dashTab === 'activate' ? <Activation teacher={teacher} /> : <Dashboard teacher={teacher} tab={dashTab} onNav={setDashTab} />}
     </Shell>
   );
 }

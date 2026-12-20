@@ -42,7 +42,14 @@ export default function TenantHome({ slug }) {
   if (error) {
     return (
       <div className="center-screen">
-        <div className="card"><h2>المنصة مش موجودة</h2><p className="muted">{error}</p></div>
+        <div className="card">
+          <h2>{error === 'المنصة لسه مش منشورة' ? 'المنصة لسه مش منشورة' : 'المنصة مش موجودة'}</h2>
+          <p className="muted">
+            {error === 'المنصة لسه مش منشورة'
+              ? 'صاحب المنصة لسه بيفعّلها. جرّب تاني بعد شوية.'
+              : error}
+          </p>
+        </div>
       </div>
     );
   }

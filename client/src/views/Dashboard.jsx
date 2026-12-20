@@ -10,7 +10,7 @@ import Handouts from './Handouts.jsx';
 import Students from './Students.jsx';
 import { tenantUrl } from '../tenant.js';
 
-export default function Dashboard({ teacher, tab = 'exams' }) {
+export default function Dashboard({ teacher, tab = "exams", onNav }) {
   const [exams, setExams] = useState([]);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
@@ -85,6 +85,13 @@ export default function Dashboard({ teacher, tab = 'exams' }) {
               <span className="kpi__value">{k.value ?? 0}</span>
             </div>
           ))}
+        </div>
+      )}
+
+      {teacher && teacher.status === 'draft' && tab !== 'activate' && (
+        <div className="draft-banner">
+          <span>منصتك لسه مسودة — الطلبة بيشوفوا «لسه مش منشورة».</span>
+          <button className="btn btn--small btn--primary" onClick={() => onNav && onNav('activate')}>فعّلها</button>
         </div>
       )}
 

@@ -211,3 +211,19 @@ CREATE TABLE IF NOT EXISTS students (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS students_tenant_phone_key ON students (teacher_id, phone) WHERE phone <> '';
 CREATE INDEX IF NOT EXISTS students_teacher_idx ON students (teacher_id, created_at DESC);
+
+-- ===== funnel: a platform starts as a draft until the admin activates it =====
+ALTER TABLE teachers ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'published';
+ALTER TABLE teachers ADD COLUMN IF NOT EXISTS activated_at TIMESTAMPTZ;
+
+CREATE TABLE IF NOT EXISTS activation_requests (
+  id          TEXT PRIMARY KEY,
+  teacher_id  TEXT NOT NULL REFERENCES teachers(id) ON DELETE CASCADE,
+  note        TEXT NOT NULL DEFAULT '',
+  amount      NUMERIC(10,2) NOT NULL DEFAULT 0,
+  status      TEXT NOT NULL DEFAULT 'pending',
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  decided_at  TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS activation_requests_status_idx ON activation_requests (status, created_at DESC);
+CREATE INDEX IF NOT EXISTS activation_requests_teacher_idx ON activation_requests (teacher_id, created_at DESC);

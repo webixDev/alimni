@@ -2,8 +2,8 @@ import React, { useState } from 'react';
 import { api } from '../api.js';
 import { Logo } from '../App.jsx';
 
-export default function Auth({ onAuthed }) {
-  const [mode, setMode] = useState('login');
+export default function Auth({ onAuthed, initialMode = 'login' }) {
+  const [mode, setMode] = useState(initialMode);
   const [form, setForm] = useState({ name: '', email: '', password: '' });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);

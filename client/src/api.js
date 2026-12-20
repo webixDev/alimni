@@ -80,6 +80,10 @@ export const api = {
   publicResult: (token) => request(`/public/result/${encodeURIComponent(token)}`, { auth: false }),
   studentResults: (slug, { name, phone }) =>
     request(`/public/site/${encodeURIComponent(slug)}/results?name=${encodeURIComponent(name)}&phone=${encodeURIComponent(phone)}`, { auth: false }),
+  activation: () => request('/activation'),
+  requestActivation: (note) => request('/activation/request', { method: 'POST', body: { note } }),
+  adminRequests: (status = 'pending') => request(`/admin/requests?status=${status}`),
+  decideRequest: (id, approve, note = '') => request(`/admin/requests/${id}/decide`, { method: 'POST', body: { approve, note } }),
   students: () => request('/students'),
   student: (id) => request(`/students/${id}`),
   importStudents: (text) => request('/students/import', { method: 'POST', body: { text } }),

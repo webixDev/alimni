@@ -44,10 +44,74 @@ export async function q(text, params) {
 export async function createTeacher({ name, email, passwordHash }) {
   const id = newId();
   const { rows } = await q(
-    'INSERT INTO teachers (id, name, email, password_hash) VALUES ($1,$2,$3,$4) RETURNING id, name, email',
+    `INSERT INTO teachers (id, name, email, password_hash, status) VALUES ($1,$2,$3,$4,'draft')
+     RETURNING id, name, email, status`,
     [id, name, email, passwordHash]
   );
   return rows[0];
+}
+
+/* ---------------- activation (draft -> live) ---------------- */
+
+export async function createActivationRequest(teacherId, { note = '', amount = 0 } = {}) {
+  const pending = await q(
+    "SELECT id FROM activation_requests WHERE teacher_id=$1 AND status='pending' ORDER BY created_at DESC LIMIT 1",
+    [teacherId]
+  );
+  if (pending.rows[0]) return { id: pending.rows[0].id, already: true };
+  const id = newId();
+  await q(
+    'INSERT INTO activation_requests (id, teacher_id, note, amount) VALUES ($1,$2,$3,$4)',
+    [id, teacherId, String(note).slice(0, 500), Number(amount) || 0]
+  );
+  return { id, already: false };
+}
+
+export async function listActivationRequests({ status = 'pending' } = {}) {
+  const { rows } = await q(
+    `SELECT r.*, t.name AS teacher_name, t.email AS teacher_email, t.slug, t.platform_name, t.brand_color
+     FROM activation_requests r JOIN teachers t ON t.id = r.teacher_id
+     WHERE ($1 = 'all' OR r.status = $1)
+     ORDER BY r.created_at DESC LIMIT 200`,
+    [status]
+  );
+  return rows;
+}
+
+export async function myActivationState(teacherId) {
+  const { rows } = await q(
+    'SELECT * FROM activation_requests WHERE teacher_id=$1 ORDER BY created_at DESC LIMIT 1',
+    [teacherId]
+  );
+  return rows[0] || null;
+}
+
+export async function decideActivationRequest(id, { approve, adminNote = '' }) {
+  const { rows } = await q('SELECT * FROM activation_requests WHERE id=$1', [id]);
+  const req = rows[0];
+  if (!req) return null;
+  const status = approve ? 'approved' : 'rejected';
+  await q(
+    `UPDATE activation_requests
+        SET status=$2, decided_at=now(),
+            note = CASE WHEN $3 = '' THEN note ELSE note || E'\\n' || $3 END
+      WHERE id=$1`,
+    [id, status, String(adminNote || '').slice(0, 500)]
+  );
+  if (approve) {
+    await q("UPDATE teachers SET status='published', activated_at=now() WHERE id=$1", [req.teacher_id]);
+  }
+  return { id, status, teacherId: req.teacher_id };
+}
+
+export async function setTeacherStatus(teacherId, status) {
+  await q(
+    `UPDATE teachers
+        SET status=$2,
+            activated_at = CASE WHEN $2 = 'published' THEN now() ELSE activated_at END
+      WHERE id=$1`,
+    [teacherId, status]
+  );
 }
 
 export async function findTeacherBySlug(slug) {
