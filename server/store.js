@@ -153,7 +153,7 @@ export async function findTeacherByEmail(email) {
 
 export async function findTeacherById(id) {
   const { rows } = await q(
-    'SELECT id, name, email, slug, platform_name, tagline, brand_color, logo_emoji, role, created_at FROM teachers WHERE id = $1',
+    'SELECT id, name, email, slug, platform_name, tagline, brand_color, logo_emoji, role, status, activated_at, cover_url, cover_settings, created_at FROM teachers WHERE id = $1',
     [id]
   );
   return rows[0] || null;
