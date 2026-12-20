@@ -50,8 +50,12 @@ export default function Dashboard({ teacher, tab = "exams", onNav }) {
     <main className="page">
       <div className="page__head">
         <div>
-          <h1>{({ exams: 'الامتحانات', builder: 'منصتي', courses: 'الكورسات', live: 'الحصص', handouts: 'الملازم', news: 'الإعلانات' })[tab] || 'الامتحانات'}</h1>
-          <p className="muted">أهلاً {teacher.name.replace(/^أ\.\s*/, '')} — منصتك شغالة، ابنيها زي ما تحب وابعت اللينك لطلبتك.</p>
+          <h1>{({ exams: 'الامتحانات', students: 'الطلبة', builder: 'منصتي', courses: 'الكورسات', live: 'الحصص', handouts: 'الملازم', news: 'الإعلانات' })[tab] || 'الامتحانات'}</h1>
+          <p className="muted">
+            {tab === 'students'
+              ? 'كل طالب في منصتك ونتايجه — ضيفهم بنفسك أو سيبهم يظهروا أول ما يمتحنوا.'
+              : `أهلاً ${teacher.name.replace(/^أ\.\s*/, '')} — منصتك شغالة، ابنيها زي ما تحب وابعت اللينك لطلبتك.`}
+          </p>
         </div>
         {tab === 'exams' && <button className="btn btn--primary" onClick={() => setCreating(true)}>+ امتحان جديد</button>}
       </div>

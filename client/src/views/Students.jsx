@@ -61,10 +61,7 @@ export default function Students() {
   return (
     <section>
       <div className="page__head">
-        <div>
-          <h1>الطلبة</h1>
-          <p className="muted small">كل طالب في منصتك، ونتايجه في كل امتحان.</p>
-        </div>
+        <div className="muted small">اضغط «تاريخه» تشوف درجاته في كل امتحان.</div>
         <button className="btn btn--primary" onClick={() => { setImporting((v) => !v); setNote(''); }}>
           {importing ? 'إلغاء' : '+ ضيف طلبة'}
         </button>
