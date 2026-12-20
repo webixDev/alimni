@@ -477,6 +477,21 @@ app.post('/api/students/import', requireAuth, wrap(async (req, res) => {
   res.json({ ok: true, added, skipped: skipped.length, total: parsed.length });
 }));
 
+/* ---------------- tiny in-memory rate limit (per lambda instance) ---------------- */
+
+const hitBuckets = new Map();
+function tooMany(key, max, windowMs) {
+  const now = Date.now();
+  const bucket = hitBuckets.get(key);
+  if (!bucket || now - bucket.start > windowMs) {
+    hitBuckets.set(key, { start: now, count: 1 });
+    return false;
+  }
+  bucket.count += 1;
+  if (hitBuckets.size > 5000) hitBuckets.clear();
+  return bucket.count > max;
+}
+
 /* ---------------- student results (private links) ---------------- */
 
 // What a student may see: his score always; per-question right/wrong only if the teacher allows it.
@@ -531,6 +546,10 @@ function shapeResult(row, { includeQuestions = true } = {}) {
 }
 
 app.get('/api/public/result/:token', wrap(async (req, res) => {
+  const ip = String(req.headers['x-forwarded-for'] || req.ip || '').split(',')[0].trim();
+  if (tooMany(`result:${ip}`, 30, 60_000)) {
+    return res.status(429).json({ error: 'محاولات كتير — استنى دقيقة وجرّب تاني' });
+  }
   const row = await store.getResultByToken(req.params.token);
   if (!row) return res.status(404).json({ error: 'النتيجة مش موجودة أو اللينك غلط' });
   res.json({ result: shapeResult(row) });
@@ -538,6 +557,10 @@ app.get('/api/public/result/:token', wrap(async (req, res) => {
 
 // a student gets his own results back by matching the exact name + phone he submitted with
 app.get('/api/public/site/:slug/results', wrap(async (req, res) => {
+  const ip = String(req.headers['x-forwarded-for'] || req.ip || '').split(',')[0].trim();
+  if (tooMany(`results:${ip}:${req.params.slug}`, 12, 60_000)) {
+    return res.status(429).json({ error: 'محاولات كتير — استنى دقيقة وجرّب تاني' });
+  }
   const name = clean(req.query.name, 80);
   const phone = clean(req.query.phone, 30);
   if (!name || !phone) return res.status(400).json({ error: 'اكتب اسمك ورقمك زي ما سجلت في الامتحان' });
