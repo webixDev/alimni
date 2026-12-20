@@ -233,7 +233,8 @@ function examPayload(body) {
     title: clean(body.title, 120) || 'امتحان جديد',
     subject: clean(body.subject, 80),
     grade: clean(body.grade, 60),
-    questions
+    questions,
+    showAnswers: typeof body.showAnswers === 'boolean' ? body.showAnswers : undefined
   };
 }
 
@@ -313,7 +314,7 @@ app.post('/api/public/exam/:token/submit', wrap(async (req, res) => {
     };
   });
 
-  const id = await store.createSubmission({
+  const { id, resultToken } = await store.createSubmission({
     examId: exam.id,
     teacherId: exam.teacherId,
     studentName,
@@ -322,7 +323,94 @@ app.post('/api/public/exam/:token/submit', wrap(async (req, res) => {
     focusLost: req.body.focusLost,
     meta: req.body.meta
   });
-  res.json({ ok: true, submissionId: id });
+  res.json({ ok: true, submissionId: id, resultToken });
+}));
+
+/* ---------------- student results (private links) ---------------- */
+
+// What a student may see: his score always; per-question right/wrong only if the teacher allows it.
+function shapeResult(row, { includeQuestions = true } = {}) {
+  const questions = new Map((row.questions || []).map((q) => [q.id, q]));
+  const answers = row.answers || [];
+  let score = 0;
+  let max = 0;
+  const items = [];
+  for (const a of answers) {
+    const q = questions.get(a.questionId);
+    const qMax = q ? q.points : a.maxScore || 0;
+    max += Number(qMax) || 0;
+    score += Number(a.score) || 0;
+    if (!q) continue;
+    const isMcq = q.type === 'mcq';
+    const correctIndex = isMcq ? q.correctIndex : null;
+    const given = isMcq
+      ? (a.selectedIndex == null ? null : q.options?.[a.selectedIndex] ?? null)
+      : (a.text || '');
+    items.push({
+      id: q.id,
+      text: q.text,
+      type: q.type,
+      points: Number(qMax) || 0,
+      score: a.score == null ? null : Number(a.score),
+      pending: a.score == null,
+      correct: a.score == null ? null : Number(a.score) >= Number(qMax) && Number(qMax) > 0,
+      given,
+      correctAnswer: isMcq ? (q.options?.[correctIndex] ?? null) : null,
+      feedback: a.feedback || ''
+    });
+  }
+  const total = Math.round(max * 10) / 10;
+  const got = Math.round(score * 10) / 10;
+  const showAnswers = row.show_answers !== false;
+  return {
+    exam: { id: row.exam_id, title: row.title, subject: row.subject, grade: row.grade },
+    student: { name: row.student_name, phone: row.student_phone },
+    platform: row.slug
+      ? { slug: row.slug, name: row.platform_name, brandColor: row.brand_color, logoEmoji: row.logo_emoji }
+      : null,
+    score: got,
+    total,
+    percent: total > 0 ? Math.round((got / total) * 100) : 0,
+    submittedAt: row.submitted_at,
+    gradedAt: row.graded_at,
+    showAnswers,
+    questions: includeQuestions && showAnswers ? items : [],
+    pendingCount: items.filter((i) => i.pending).length
+  };
+}
+
+app.get('/api/public/result/:token', wrap(async (req, res) => {
+  const row = await store.getResultByToken(req.params.token);
+  if (!row) return res.status(404).json({ error: 'النتيجة مش موجودة أو اللينك غلط' });
+  res.json({ result: shapeResult(row) });
+}));
+
+// a student gets his own results back by matching the exact name + phone he submitted with
+app.get('/api/public/site/:slug/results', wrap(async (req, res) => {
+  const name = clean(req.query.name, 80);
+  const phone = clean(req.query.phone, 30);
+  if (!name || !phone) return res.status(400).json({ error: 'اكتب اسمك ورقمك زي ما سجلت في الامتحان' });
+  const rows = await store.listResultsForStudent({ slug: req.params.slug, phone, name });
+  const results = rows.map((row) => {
+    const shaped = shapeResult(row, { includeQuestions: false });
+    return {
+      token: row.result_token,
+      examTitle: shaped.exam.title,
+      subject: shaped.exam.subject,
+      score: shaped.score,
+      total: shaped.total,
+      percent: shaped.percent,
+      submittedAt: shaped.submittedAt,
+      pendingCount: shaped.pendingCount
+    };
+  });
+  res.json({ results });
+}));
+
+app.patch('/api/exams/:id/answers-visibility', requireAuth, wrap(async (req, res) => {
+  const ok = await store.setExamShowAnswers(req.params.id, req.teacherId, req.body.showAnswers !== false);
+  if (!ok) return res.status(404).json({ error: 'الامتحان مش موجود' });
+  res.json({ ok: true, showAnswers: req.body.showAnswers !== false });
 }));
 
 /* ---------------- grading ---------------- */

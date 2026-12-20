@@ -135,12 +135,19 @@ export async function getExamByToken(token) {
   return rows[0] ? shapeExam(rows[0]) : null;
 }
 
-export async function updateExam(id, teacherId, { title, subject, grade, questions }) {
+export async function updateExam(id, teacherId, { title, subject, grade, questions, showAnswers }) {
   const { rowCount } = await q(
-    `UPDATE exams SET title=$3, subject=$4, grade=$5, questions=$6::jsonb, updated_at=now()
+    `UPDATE exams SET title=$3, subject=$4, grade=$5, questions=$6::jsonb,
+            show_answers = coalesce($7, show_answers), updated_at=now()
       WHERE id=$1 AND teacher_id=$2`,
-    [id, teacherId, title, subject, grade, JSON.stringify(questions)]
+    [id, teacherId, title, subject, grade, JSON.stringify(questions), typeof showAnswers === 'boolean' ? showAnswers : null]
   );
+  return rowCount > 0;
+}
+
+export async function setExamShowAnswers(id, teacherId, showAnswers) {
+  const { rowCount } = await q('UPDATE exams SET show_answers=$3, updated_at=now() WHERE id=$1 AND teacher_id=$2',
+    [id, teacherId, !!showAnswers]);
   return rowCount > 0;
 }
 
@@ -171,12 +178,99 @@ export function parseVideoRef(input) {
 
 export async function createSubmission({ examId, teacherId, studentName, studentPhone, answers, focusLost = 0, meta = {} }) {
   const id = newId();
+  // 128-bit link the student keeps: the only way back to this submission's result
+  const resultToken = crypto.randomBytes(16).toString('hex');
   await q(
-    `INSERT INTO submissions (id, exam_id, teacher_id, student_name, student_phone, answers, focus_lost_count, submitted_meta)
-     VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7,$8::jsonb)`,
-    [id, examId, teacherId, studentName, studentPhone, JSON.stringify(answers), Number(focusLost) || 0, JSON.stringify(meta || {})]
+    `INSERT INTO submissions (id, exam_id, teacher_id, student_name, student_phone, answers, focus_lost_count, submitted_meta, result_token)
+     VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7,$8::jsonb,$9)`,
+    [id, examId, teacherId, studentName, studentPhone, JSON.stringify(answers), Number(focusLost) || 0, JSON.stringify(meta || {}), resultToken]
   );
-  return id;
+  // the roster learns about the student the first time he submits
+  if (studentPhone) await upsertStudent(teacherId, studentName, studentPhone);
+  return { id, resultToken };
+}
+
+/* ---------------- students (roster) ---------------- */
+
+const phoneKey = (v) => String(v || '').replace(/[^0-9]/g, '');
+
+export async function upsertStudent(teacherId, name, phone) {
+  const key = phoneKey(phone);
+  if (!key) return null;
+  const { rows } = await q(
+    `INSERT INTO students (id, teacher_id, name, phone) VALUES ($1,$2,$3,$4)
+     ON CONFLICT (teacher_id, phone) WHERE phone <> '' DO UPDATE SET name = EXCLUDED.name
+     RETURNING *`,
+    [newId(), teacherId, String(name || '').slice(0, 80), key]
+  );
+  return rows[0] || null;
+}
+
+export async function listStudents(teacherId) {
+  const { rows } = await q(
+    `SELECT st.id, st.name, st.phone, st.created_at,
+            count(s.id)::int AS submissions,
+            coalesce(round(avg(CASE WHEN s.id IS NULL THEN NULL ELSE
+              (SELECT coalesce(sum((a->>'score')::numeric),0) FROM jsonb_array_elements(s.answers) a)
+            END), 1), 0) AS avg_score,
+            max(s.submitted_at) AS last_at
+     FROM students st
+     LEFT JOIN submissions s
+       ON s.teacher_id = st.teacher_id AND regexp_replace(s.student_phone,'[^0-9]','','g') = st.phone
+     WHERE st.teacher_id = $1
+     GROUP BY st.id
+     ORDER BY st.created_at DESC`,
+    [teacherId]
+  );
+  return rows;
+}
+
+export async function getStudentHistory(teacherId, studentId) {
+  const { rows: st } = await q('SELECT * FROM students WHERE id=$1 AND teacher_id=$2', [studentId, teacherId]);
+  if (!st[0]) return null;
+  const student = st[0];
+  const { rows } = await q(
+    `SELECT s.id, s.answers, s.submitted_at, s.graded_at, e.id AS exam_id, e.title, e.questions, e.show_answers
+     FROM submissions s JOIN exams e ON e.id = s.exam_id
+     WHERE s.teacher_id = $1 AND regexp_replace(s.student_phone,'[^0-9]','','g') = $2
+     ORDER BY s.submitted_at DESC LIMIT 100`,
+    [teacherId, student.phone]
+  );
+  return { student, submissions: rows };
+}
+
+/* ---------------- student result links ---------------- */
+
+export async function getResultByToken(token) {
+  const { rows } = await q(
+    `SELECT s.id, s.student_name, s.student_phone, s.answers, s.submitted_at, s.graded_at,
+            e.id AS exam_id, e.title, e.subject, e.grade, e.questions, e.show_answers,
+            t.platform_name, t.slug, t.brand_color, t.logo_emoji
+     FROM submissions s
+     JOIN exams e ON e.id = s.exam_id
+     JOIN teachers t ON t.id = s.teacher_id
+     WHERE s.result_token = $1`,
+    [String(token || '')]
+  );
+  return rows[0] || null;
+}
+
+export async function listResultsForStudent({ slug, phone, name }) {
+  const key = phoneKey(phone);
+  if (!key || !String(name || '').trim()) return [];
+  const { rows } = await q(
+    `SELECT s.id, s.result_token, s.student_name, s.answers, s.submitted_at, s.graded_at,
+            e.id AS exam_id, e.title, e.subject, e.questions
+     FROM submissions s
+     JOIN exams e ON e.id = s.exam_id
+     JOIN teachers t ON t.id = s.teacher_id
+     WHERE t.slug = $1
+       AND regexp_replace(s.student_phone,'[^0-9]','','g') = $2
+       AND lower(btrim(s.student_name)) = lower(btrim($3))
+     ORDER BY s.submitted_at DESC LIMIT 50`,
+    [String(slug || '').toLowerCase(), key, String(name).trim()]
+  );
+  return rows;
 }
 
 export async function listSubmissions(examId) {
@@ -203,6 +297,7 @@ function shapeExam(row) {
     grade: row.grade,
     token: row.token,
     questions: row.questions,
+    showAnswers: row.show_answers !== false,
     createdAt: row.created_at
   };
 }

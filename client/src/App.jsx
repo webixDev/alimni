@@ -5,6 +5,8 @@ import Dashboard from './views/Dashboard.jsx';
 import Admin from './views/Admin.jsx';
 import ExamDetail from './views/ExamDetail.jsx';
 import StudentExam from './views/StudentExam.jsx';
+import Result from './views/Result.jsx';
+import StudentResults from './views/StudentResults.jsx';
 import Onboarding from './views/Onboarding.jsx';
 import TenantHome from './views/TenantHome.jsx';
 import PublicCourse from './views/PublicCourse.jsx';
@@ -95,6 +97,14 @@ export default function App() {
 
   const studentMatch = path.match(/^\/exam\/([^/]+)\/?$/);
   if (studentMatch) return <StudentExam token={studentMatch[1]} />;
+
+  // A student's own result, reached only through the private link he was given
+  const resultMatch = path.match(/^\/result\/([A-Za-z0-9]+)\/?$/);
+  if (resultMatch) return <Result token={resultMatch[1]} />;
+
+  // A student's own results list inside one teacher's platform
+  const studentResultsMatch = path.match(/^\/p\/([a-z0-9-]+)\/results\/?$/i);
+  if (studentResultsMatch) return <StudentResults slug={studentResultsMatch[1].toLowerCase()} />;
 
   // A course page inside a teacher's platform: /p/<slug>/course/<id>
   const courseMatch = path.match(/^\/p\/([a-z0-9-]+)\/course\/([^/]+)\/?$/i);

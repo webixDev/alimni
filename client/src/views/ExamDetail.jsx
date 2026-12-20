@@ -98,6 +98,25 @@ export default function ExamDetail({ id }) {
 
       {error && <p className="error">{error}</p>}
 
+      <div className="answers-toggle">
+        <label>
+          <input
+            type="checkbox"
+            checked={exam.showAnswers !== false}
+            onChange={async (e) => {
+              const on = e.target.checked;
+              setExam((ex) => ({ ...ex, showAnswers: on }));
+              try { await api.examAnswersVisibility(exam.id, on); }
+              catch (err) { setError(err.message); setExam((ex) => ({ ...ex, showAnswers: !on })); }
+            }}
+          />
+          <span>
+            الطالب يشوف إجاباته الصح والغلط بعد التسليم
+            <small>لو قفلتها، الطالب بيشوف درجته بس من غير ما يعرف أنهي سؤال غلط.</small>
+          </span>
+        </label>
+      </div>
+
       <div className="tabs">
         <button className={tab === 'questions' ? 'tab tab--active' : 'tab'} onClick={() => setTab('questions')}>الأسئلة</button>
         <button className={tab === 'submissions' ? 'tab tab--active' : 'tab'} onClick={() => setTab('submissions')}>

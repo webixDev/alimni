@@ -192,3 +192,22 @@ ON CONFLICT (key) DO NOTHING;
 
 -- super admin
 ALTER TABLE teachers ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'teacher';
+
+-- ===== student result links + student roster =====
+-- every submission gets an unguessable result link the student can come back to
+ALTER TABLE submissions ADD COLUMN IF NOT EXISTS result_token TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS submissions_result_token_key ON submissions (result_token) WHERE result_token IS NOT NULL;
+
+-- teacher decides whether the student sees which answers were right/wrong
+ALTER TABLE exams ADD COLUMN IF NOT EXISTS show_answers BOOLEAN NOT NULL DEFAULT true;
+
+-- the teacher's roster, so a student exists before he ever submits an exam
+CREATE TABLE IF NOT EXISTS students (
+  id          TEXT PRIMARY KEY,
+  teacher_id  TEXT NOT NULL REFERENCES teachers(id) ON DELETE CASCADE,
+  name        TEXT NOT NULL,
+  phone       TEXT NOT NULL DEFAULT '',
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS students_tenant_phone_key ON students (teacher_id, phone) WHERE phone <> '';
+CREATE INDEX IF NOT EXISTS students_teacher_idx ON students (teacher_id, created_at DESC);

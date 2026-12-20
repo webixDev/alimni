@@ -22,6 +22,7 @@ export default function StudentExam({ token }) {
   const [started, setStarted] = useState(false);
   const [answers, setAnswers] = useState({});
   const [done, setDone] = useState(false);
+  const [resultToken, setResultToken] = useState('');
   const [busy, setBusy] = useState(false);
   const [focusLost, setFocusLost] = useState(0);
   const startedAt = useRef(null);
@@ -92,7 +93,15 @@ export default function StudentExam({ token }) {
         <div className="student__card student__card--done">
           <div className="tick">✓</div>
           <h2>تم تسليم الامتحان</h2>
-          <p className="muted">إجاباتك وصلت للمدرس. النتيجة هتوصلك منه.</p>
+          <p className="muted">إجاباتك وصلت للمدرس.</p>
+          {resultToken ? (
+            <>
+              <a className="btn btn--primary btn--block" href={`/result/${resultToken}`}>شوف نتيجتك</a>
+              <p className="muted small">اللينك ده بتاعك انت بس — احفظه عشان ترجع لنتيجتك في أي وقت.</p>
+            </>
+          ) : (
+            <p className="muted">النتيجة هتوصلك من المدرس.</p>
+          )}
           <p className="muted small">شكرًا يا {student.name.split(' ')[0]}.</p>
         </div>
       </div>
@@ -133,7 +142,7 @@ export default function StudentExam({ token }) {
     setBusy(true);
     setError('');
     try {
-      await api.submitExam(token, {
+      const res = await api.submitExam(token, {
         studentName: student.name,
         studentPhone: student.phone,
         focusLost,
@@ -145,6 +154,10 @@ export default function StudentExam({ token }) {
         }))
       });
       setDone(true);
+      if (res?.resultToken) {
+        setResultToken(res.resultToken);
+        localStorage.setItem('alimni_last_result', res.resultToken);
+      }
     } catch (err) {
       setError(err.message);
     } finally {

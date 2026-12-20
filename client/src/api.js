@@ -76,5 +76,10 @@ export const api = {
   deleteSession: (id) => request(`/sessions/${id}`, { method: 'DELETE' }),
   sessionAttendance: (id) => request(`/sessions/${id}/attendance`),
   joinSession: (id, slug, body) => request(`/public/session/${id}/join?slug=${encodeURIComponent(slug)}`, { method: 'POST', body, auth: false }),
-  publicCourse: (id, slug) => request(`/public/course/${id}?slug=${encodeURIComponent(slug)}`, { auth: false })
+  publicCourse: (id, slug) => request(`/public/course/${id}?slug=${encodeURIComponent(slug)}`, { auth: false }),
+  publicResult: (token) => request(`/public/result/${encodeURIComponent(token)}`, { auth: false }),
+  studentResults: (slug, { name, phone }) =>
+    request(`/public/site/${encodeURIComponent(slug)}/results?name=${encodeURIComponent(name)}&phone=${encodeURIComponent(phone)}`, { auth: false }),
+  examAnswersVisibility: (id, showAnswers) =>
+    request(`/exams/${id}/answers-visibility`, { method: 'PATCH', body: { showAnswers } })
 };
