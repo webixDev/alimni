@@ -166,7 +166,7 @@ export default function ExamDetail({ id }) {
           ) : (
             <table className="table">
               <thead>
-                <tr><th>الطالب</th><th>الدرجة</th><th>الحالة</th><th /></tr>
+                <tr><th>الطالب</th><th>الدرجة</th><th>الحالة</th><th>لينك النتيجة</th><th /></tr>
               </thead>
               <tbody>
                 {submissions.map((s) => {
@@ -180,6 +180,21 @@ export default function ExamDetail({ id }) {
                       </td>
                       <td><span className="score" dir="rtl">{score} من {totalPoints}</span></td>
                       <td>{isPending ? <span className="chip chip--warn">محتاج تصحيح</span> : <span className="chip chip--ok">مصحح</span>}</td>
+                      <td>
+                        {s.resultToken ? (
+                          <button
+                            className="btn btn--small btn--ghost"
+                            onClick={() => {
+                              const url = `${window.location.origin}/result/${s.resultToken}`;
+                              navigator.clipboard.writeText(url).then(() => alert('لينك النتيجة اتنسخ — ابعته للطالب ✓'));
+                            }}
+                          >
+                            نسخ اللينك
+                          </button>
+                        ) : (
+                          <span className="muted small">—</span>
+                        )}
+                      </td>
                       <td className="row-actions">
                         {isPending && <button className="btn btn--small" onClick={() => grade(s._id)} disabled={!!busy}>{busy === s._id ? '…' : 'صحّح'}</button>}
                         <button className="btn btn--small btn--ghost" onClick={() => setOpenSubmission(openSubmission === s._id ? null : s._id)}>

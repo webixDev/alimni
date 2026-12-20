@@ -78,7 +78,6 @@ export default function TenantHome({ slug }) {
           <p className="hero__proof">
             <bdi>{c.exams || 0}</bdi> امتحان · <bdi>{c.courses || 0}</bdi> كورس · <bdi>{c.students || 0}</bdi> طالب
           </p>
-          <a className="hero__results" href={`/p/${slug}/results`}>نتايجي ↗</a>
           <div className="hero__search">
             <input
               className="hero__input"

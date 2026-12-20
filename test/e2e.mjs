@@ -91,18 +91,19 @@ async function main() {
   const onB = await json(await post('/api/onboarding', { platformName: 'منصة سارة', slug: 'sara', brandColor: '#be123c', logoEmoji: '📐' }, authB));
   check('teacher B onboarding sets its own slug', onB.teacher?.slug === 'sara', onB.error || '');
 
-  // the funnel: a new platform is a draft until the admin approves it
+  // the funnel: a new platform is a draft until it is activated (auto-approved in this build)
   const draftPublic = await json(await fetch(`${BASE}/api/public/site?slug=elnour`));
   check('a fresh platform is not live for students', draftPublic.code === 'NOT_PUBLISHED', `status ${draftPublic.error || 'live'}`);
   const actA = await json(await post('/api/activation/request', { note: 'test' }, authA));
-  check('teacher can request activation', actA.ok === true, actA.error || '');
+  check('teacher can activate the platform', actA.ok === true && actA.published === true, JSON.stringify(actA).slice(0, 80));
   const actAgain = await json(await post('/api/activation/request', { note: 'again' }, authA));
-  check('a second request is not duplicated', actAgain.already === true, JSON.stringify(actAgain).slice(0, 80));
+  check('an already live platform refuses another activation', actAgain.error != null, JSON.stringify(actAgain).slice(0, 80));
   const queueBlocked = await fetch(`${BASE}/api/admin/requests`, { headers: authA });
   check('activation queue is admin only', queueBlocked.status === 403);
-  await db.query("UPDATE teachers SET status='published', activated_at=now() WHERE slug IN ('elnour','sara')");
   const liveNow = await json(await fetch(`${BASE}/api/public/site?slug=elnour`));
   check('an activated platform goes live', liveNow.site?.slug === 'elnour', liveNow.error || '');
+  await post('/api/activation/request', { note: 'test' }, authB);
+
   const dup = await json(await post('/api/onboarding', { platformName: 'محاولة', slug: 'elnour' }, authB));
   check('a taken slug is refused for another teacher', dup.error != null, dup.error || 'accepted (bad)');
   const reserved = await json(await post('/api/onboarding', { platformName: 'x', slug: 'www' }, authB));
@@ -311,6 +312,17 @@ async function main() {
   } else {
     check('AI grading skipped (no key)', false);
   }
+
+  // results: only the per-submission link works; the name+phone lookup is gone
+  check('submission carries its own result link', typeof s1.resultToken === 'string' && s1.resultToken.length >= 32, String(s1.resultToken || '').slice(0, 8));
+  const res1 = await json(await fetch(`${BASE}/api/public/result/${s1.resultToken}`));
+  check('a result link resolves for its own submission', res1.result?.student?.name === 'يوسف عبد الرحمن', res1.error || '');
+  const badToken = await fetch(`${BASE}/api/public/result/${'a'.repeat(32)}`);
+  check('an unknown result token 404s', badToken.status === 404);
+  const portal = await fetch(`${BASE}/api/public/site/elnour/results?name=${encodeURIComponent('يوسف عبد الرحمن')}&phone=01000000001`);
+  check('the name + phone lookup is closed', portal.status === 410, `status ${portal.status}`);
+  const otherResult = await json(await fetch(`${BASE}/api/public/result/${s2.resultToken}`));
+  check('one link never returns another student', otherResult.result?.student?.name === 'مريم سامي', otherResult.error || '');
 
   const firstQ = liveQuestions[0];
   const ov = await json(await fetch(`${BASE}/api/submissions/${s1.submissionId}/answers/${firstQ.id}`, { method: 'PATCH', headers: authA, body: JSON.stringify({ score: firstQ.points, feedback: 'اعتمدتها بعد المراجعة' }) }));

@@ -8,6 +8,7 @@ export default function Activation({ teacher }) {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
+  const [justLive, setJustLive] = useState(false);
 
   const load = () => api.activation().then(setData).catch((e) => setErr(e.message));
   useEffect(() => { load(); }, []);
@@ -16,8 +17,9 @@ export default function Activation({ teacher }) {
     setErr('');
     setBusy(true);
     try {
-      await api.requestActivation(note);
+      const res = await api.requestActivation(note);
       setSent(true);
+      if (res.published) setJustLive(true);
       load();
     } catch (e) {
       setErr(e.message);
@@ -89,12 +91,13 @@ export default function Activation({ teacher }) {
                 <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="مثال: محتاج التفعيل قبل بداية الترم" />
               </label>
               <button className="btn btn--primary btn--block" disabled={busy} onClick={request}>
-                {busy ? 'بنبعت…' : 'اطلب تفعيل'}
+                {busy ? 'بنفعّل…' : 'فعّل منصتي'}
               </button>
-              <p className="muted small">الدفع مش أونلاين دلوقتي — الإدارة بتوافق وبتتفق معاك على طريقة الدفع.</p>
+              <p className="muted small">التفعيل بيتم فورًا في النسخة التجريبية. الدفع مش أونلاين دلوقتي.</p>
             </>
           )}
-          {sent && <p className="ok-note">وصلنا طلبك ✓</p>}
+          {justLive && <p className="ok-note">منصتك اتفعّلت ✓ — اللينك بقى شغال لطلبتك</p>}
+          {sent && !justLive && <p className="ok-note">وصلنا طلبك ✓</p>}
           {err && <p className="error">{err}</p>}
         </div>
       </div>

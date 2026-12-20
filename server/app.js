@@ -390,6 +390,11 @@ app.get('/api/activation', requireAuth, wrap(async (req, res) => {
   });
 }));
 
+// No account holds platform-wide admin any more, so activation completes itself:
+// a request is recorded, then approved immediately (AUTO_APPROVE_ACTIVATION=false turns this off
+// for a deployment that has a real admin again).
+const AUTO_APPROVE_ACTIVATION = process.env.AUTO_APPROVE_ACTIVATION !== 'false';
+
 app.post('/api/activation/request', requireAuth, wrap(async (req, res) => {
   const teacher = await store.findTeacherById(req.teacherId);
   if (!teacher.slug) return res.status(400).json({ error: 'اعمل منصتك الأول' });
@@ -404,7 +409,12 @@ app.post('/api/activation/request', requireAuth, wrap(async (req, res) => {
     note: clean(req.body.note, 500),
     amount
   });
-  res.json({ ok: true, requestId: created.id, already: created.already });
+  let published = false;
+  if (AUTO_APPROVE_ACTIVATION) {
+    await store.decideActivationRequest(created.id, { approve: true, adminNote: 'تفعيل تلقائي' });
+    published = true;
+  }
+  res.json({ ok: true, requestId: created.id, already: created.already, published, autoApprove: AUTO_APPROVE_ACTIVATION });
 }));
 
 /* ---------------- students roster (teacher side) ---------------- */
@@ -556,29 +566,10 @@ app.get('/api/public/result/:token', wrap(async (req, res) => {
 }));
 
 // a student gets his own results back by matching the exact name + phone he submitted with
+// removed on purpose: matching a name + phone is not authentication.
+// A student reaches a result only through the per-submission link the teacher sends.
 app.get('/api/public/site/:slug/results', wrap(async (req, res) => {
-  const ip = String(req.headers['x-forwarded-for'] || req.ip || '').split(',')[0].trim();
-  if (tooMany(`results:${ip}:${req.params.slug}`, 40, 60_000)) {
-    return res.status(429).json({ error: 'محاولات كتير — استنى دقيقة وجرّب تاني' });
-  }
-  const name = clean(req.query.name, 80);
-  const phone = clean(req.query.phone, 30);
-  if (!name || !phone) return res.status(400).json({ error: 'اكتب اسمك ورقمك زي ما سجلت في الامتحان' });
-  const rows = await store.listResultsForStudent({ slug: req.params.slug, phone, name });
-  const results = rows.map((row) => {
-    const shaped = shapeResult(row, { includeQuestions: false });
-    return {
-      token: row.result_token,
-      examTitle: shaped.exam.title,
-      subject: shaped.exam.subject,
-      score: shaped.score,
-      total: shaped.total,
-      percent: shaped.percent,
-      submittedAt: shaped.submittedAt,
-      pendingCount: shaped.pendingCount
-    };
-  });
-  res.json({ results });
+  res.status(410).json({ error: 'البحث بالاسم والرقم اتشال — اطلب من مدرسك لينك نتيجتك' });
 }));
 
 app.patch('/api/exams/:id/answers-visibility', requireAuth, wrap(async (req, res) => {

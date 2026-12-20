@@ -110,7 +110,7 @@ export default function Result({ token }) {
         <span className="result__link-label">لينك النتيجة بتاعك — احفظه</span>
         <code className="result__link" dir="ltr">{window.location.href}</code>
         {platform?.slug && (
-          <a className="result__back" href={`/p/${platform.slug}/results`}>كل نتايجي على منصة {platform.name}</a>
+          <a className="result__back" href={`/p/${platform.slug}`}>منصة {platform.name}</a>
         )}
       </footer>
     </div>

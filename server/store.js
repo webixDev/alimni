@@ -388,6 +388,7 @@ function shapeSubmission(row) {
     teacherId: row.teacher_id,
     studentName: row.student_name,
     studentPhone: row.student_phone,
+    resultToken: row.result_token || null,
     answers: row.answers,
     focusLost: row.focus_lost_count || 0,
     meta: row.submitted_meta || {},
