@@ -558,7 +558,7 @@ app.get('/api/public/result/:token', wrap(async (req, res) => {
 // a student gets his own results back by matching the exact name + phone he submitted with
 app.get('/api/public/site/:slug/results', wrap(async (req, res) => {
   const ip = String(req.headers['x-forwarded-for'] || req.ip || '').split(',')[0].trim();
-  if (tooMany(`results:${ip}:${req.params.slug}`, 12, 60_000)) {
+  if (tooMany(`results:${ip}:${req.params.slug}`, 40, 60_000)) {
     return res.status(429).json({ error: 'محاولات كتير — استنى دقيقة وجرّب تاني' });
   }
   const name = clean(req.query.name, 80);
