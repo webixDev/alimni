@@ -48,6 +48,11 @@ async function main() {
     await new Promise((r) => setTimeout(r, 500));
   }
 
+  // direct DB handle only for setup steps the admin would do by hand (activation)
+  const { default: pgClient } = await import('pg');
+  const db = new pgClient.Client({ connectionString: uri, ssl: uri.includes('sslmode=require') ? { rejectUnauthorized: false } : undefined });
+  await db.connect();
+
   const A = await json(await fetch(`${BASE}/api/auth/signup`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'أ. محمد عبد المقصود', email: 'teacher.a@example.com', password: 'secret123' }) }));
   const B = await json(await fetch(`${BASE}/api/auth/signup`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'أ. سارة', email: 'teacher.b@example.com', password: 'secret123' }) }));
   check('teacher A signup', !!A.token, A.error || '');
@@ -85,6 +90,19 @@ async function main() {
   check('teacher A onboarding sets slug', onA.teacher?.slug === 'elnour', onA.error || '');
   const onB = await json(await post('/api/onboarding', { platformName: 'منصة سارة', slug: 'sara', brandColor: '#be123c', logoEmoji: '📐' }, authB));
   check('teacher B onboarding sets its own slug', onB.teacher?.slug === 'sara', onB.error || '');
+
+  // the funnel: a new platform is a draft until the admin approves it
+  const draftPublic = await json(await fetch(`${BASE}/api/public/site?slug=elnour`));
+  check('a fresh platform is not live for students', draftPublic.code === 'NOT_PUBLISHED', `status ${draftPublic.error || 'live'}`);
+  const actA = await json(await post('/api/activation/request', { note: 'test' }, authA));
+  check('teacher can request activation', actA.ok === true, actA.error || '');
+  const actAgain = await json(await post('/api/activation/request', { note: 'again' }, authA));
+  check('a second request is not duplicated', actAgain.already === true, JSON.stringify(actAgain).slice(0, 80));
+  const queueBlocked = await fetch(`${BASE}/api/admin/requests`, { headers: authA });
+  check('activation queue is admin only', queueBlocked.status === 403);
+  await db.query("UPDATE teachers SET status='published', activated_at=now() WHERE slug IN ('elnour','sara')");
+  const liveNow = await json(await fetch(`${BASE}/api/public/site?slug=elnour`));
+  check('an activated platform goes live', liveNow.site?.slug === 'elnour', liveNow.error || '');
   const dup = await json(await post('/api/onboarding', { platformName: 'محاولة', slug: 'elnour' }, authB));
   check('a taken slug is refused for another teacher', dup.error != null, dup.error || 'accepted (bad)');
   const reserved = await json(await post('/api/onboarding', { platformName: 'x', slug: 'www' }, authB));
